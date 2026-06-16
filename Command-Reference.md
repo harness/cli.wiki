@@ -5,13 +5,19 @@
 
 The grammar is `harness <verb> <noun> [identifier] [flags]`. A small set of management commands (`auth`, `install`, `version`, `debug`) sit outside the verb/noun grammar because they operate on the tool itself.
 
-| Module     | Commands | Notes                                                              |
-| ---------- | -------- | ------------------------------------------------------------------ |
-| `core`     | 15       | Auth, install, version, discovery (`list/get module`, `list/get noun`) |
-| `platform` | 31       | Orgs, projects, users, roles, connectors, secrets, settings, delegates |
-| `pipeline` | 25       | Pipelines, executions, triggers, input sets, templates, freezes    |
-| `iacm`     |  3       | IaCM workspaces                                                    |
-| `har`      | 40       | Artifact Registry — push/pull, registries, metadata, scans, migrate |
+| Module       | Commands | Notes                                                                                |
+| ------------ | -------- | ------------------------------------------------------------------------------------ |
+| `core`       | 15       | Auth, install, version, discovery (`list/get module`, `list/get noun`)               |
+| `platform`   | 38       | Orgs, projects, users, roles, connectors, secrets, settings, delegates, entity usage |
+| `pipeline`   | 27       | Pipelines, executions, triggers, input sets, templates, freezes                      |
+| `cd`         | 20       | Services, environments, infrastructure, service overrides                            |
+| `iacm`       |  3       | IaCM workspaces                                                                      |
+| `har`        | 40       | Artifact Registry — push/pull, registries, metadata, scans, migrate                  |
+| `code`       | 23       | Harness Code — repos, PRs, branches, commits, tags                                   |
+| `governance` | 11       | OPA policies, policy sets, policy evaluations                                        |
+| `audit`      |  2       | Audit trail across every Harness resource                                            |
+| `aievals`    | 30       | AI evaluations — datasets, evaluations, runs, metrics, targets, models, suites       |
+| `kg`         |  6       | Knowledge Graph schema and HQL query engine                                          |
 
 Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness <verb> <noun> --help` for full flag details on any command.
 
@@ -22,8 +28,16 @@ Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness 
 - [Core (management & discovery)](#core-management--discovery)
 - [Platform](#platform)
 - [Pipelines / CI-CD](#pipelines--ci-cd)
+- [CD (Continuous Delivery)](#cd-continuous-delivery)
 - [IaCM](#iacm)
 - [Artifact Registry (HAR)](#artifact-registry-har)
+- [Code (Harness Code)](#code-harness-code)
+- [Governance](#governance)
+- [Audit](#audit)
+- [AI Evals (`aievals`)](#ai-evals-aievals)
+- [Knowledge Graph (`kg`)](#knowledge-graph-kg)
+- [Interactive TUI (`--ui`)](#interactive-tui---ui)
+- [Conventions used in this doc](#conventions-used-in-this-doc)
 
 ---
 
@@ -121,19 +135,35 @@ Source: [`pkg/spec/platform.spec.yaml`](../pkg/spec/platform.spec.yaml).
 
 ### Connectors & Secrets
 
-| Command                       | One-line description                                                 |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `harness list connector`      | List connectors.                                                     |
-| `harness get connector <id>`  | Get a connector by identifier.                                       |
-| `harness list secret`         | List secrets (metadata only — values never returned).                |
-| `harness get secret <id>`     | Get a secret by identifier (metadata only — value never returned).   |
+| Command                          | One-line description                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `harness list connector`         | List connectors (multi-level via `--level`).                                            |
+| `harness get connector <id>`     | Get a connector by identifier.                                                          |
+| `harness create connector <id>`  | Create a connector (`--set` fields or `-f` YAML body).                                  |
+| `harness update connector <id>`  | Update a connector (get-then-put via `--set`/`--del`).                                  |
+| `harness delete connector <id>`  | Delete a connector by identifier.                                                       |
+| `harness execute connector <id>` | Run a connectivity test against a connector and return the structured result.           |
+| `harness list secret`            | List secrets (metadata only — values never returned).                                   |
+| `harness get secret <id>`        | Get a secret by identifier (metadata only — value never returned).                      |
+| `harness create secret <id>`     | Create a secret (`--set` fields or `-f` YAML body; values redacted from echo).          |
+| `harness update secret <id>`     | Update a secret (get-then-put via `--set`/`--del`).                                     |
+| `harness delete secret <id>`     | Delete a secret by identifier.                                                          |
 
-### Delegates
+### Delegates & Delegate Tokens
 
-| Command                       | One-line description                  |
-| ----------------------------- | ------------------------------------- |
-| `harness list delegate`       | List delegates in the account.        |
-| `harness get delegate <id>`   | Get a delegate by identifier.         |
+| Command                              | One-line description                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
+| `harness list delegate`              | List delegates in the account.                                                 |
+| `harness get delegate <id>`          | Get a delegate by identifier.                                                  |
+| `harness list delegate_token`        | List delegate tokens in the account.                                           |
+| `harness create delegate_token <id>` | Create a delegate token (token value is returned **once** at creation time).   |
+| `harness delete delegate_token <id>` | Revoke (delete) a delegate token.                                              |
+
+### Entity Usage
+
+| Command                          | One-line description                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `harness list entity_usage`      | List every place a given entity (connector, secret, template, …) is referenced (`--entity-type`/`--entity-ref`). |
 
 ---
 
@@ -151,6 +181,7 @@ Source: [`pkg/spec/pipeline.spec.yaml`](../pkg/spec/pipeline.spec.yaml).
 | `harness update pipeline`                   | Update a pipeline's YAML definition (`-f file.yaml` or `-f -` for stdin).                    |
 | `harness delete pipeline <id>`              | Delete a pipeline by identifier.                                                             |
 | `harness execute pipeline <id>`             | Trigger a pipeline execution.                                                                |
+| `harness execute pipeline:dynamic`          | Execute a dynamic pipeline (no saved pipeline definition required).                          |
 | `harness execute pipeline:input_set <id>`   | Execute a pipeline using the inputSetList endpoint (merges input sets server-side).          |
 | `harness list pipeline_v1`                  | List v1-schema pipelines in a project (legacy API compatibility).                            |
 | `harness get pipeline_v1 <id>`              | Get a v1-schema pipeline by identifier.                                                      |
@@ -183,9 +214,57 @@ Source: [`pkg/spec/pipeline.spec.yaml`](../pkg/spec/pipeline.spec.yaml).
 | Command                              | One-line description                                            |
 | ------------------------------------ | --------------------------------------------------------------- |
 | `harness list approval_instance`     | List approval instances for a pipeline execution.               |
-| `harness list freeze_window`         | List deployment freeze windows.                                 |
+| `harness list freeze_window`         | List deployment freeze windows (multi-level via `--level`).     |
 | `harness get freeze_window <id>`     | Get a deployment freeze window by identifier.                   |
 | `harness get global_freeze`          | Get the global deployment freeze status.                        |
+
+---
+
+## CD (Continuous Delivery)
+
+Source: [`pkg/spec/cd.spec.yaml`](../pkg/spec/cd.spec.yaml).
+
+The CD module covers the four primary deployment resources: **services** (what you deploy), **environments** (where you deploy), **infrastructure** definitions (how you deploy), and **service overrides** (per-environment service config).
+
+### Services
+
+| Command                          | One-line description                                                  |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `harness list service`           | List services in a project.                                           |
+| `harness get service <id>`       | Get a service by identifier.                                          |
+| `harness create service <id>`    | Create a service (`--set name=<name> [description=...]`).             |
+| `harness update service <id>`    | Update a service's name, description, or tags.                        |
+| `harness delete service <id>`    | Delete a service by identifier.                                       |
+
+### Environments
+
+| Command                              | One-line description                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `harness list environment`           | List environments in a project.                                                   |
+| `harness get environment <id>`       | Get an environment by identifier.                                                 |
+| `harness create environment <id>`    | Create an environment (`--set name=<name> type=Production\|PreProduction`).       |
+| `harness update environment <id>`    | Update an environment's name, type, description, or tags.                         |
+| `harness delete environment <id>`    | Delete an environment by identifier.                                              |
+
+### Infrastructure
+
+| Command                                 | One-line description                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `harness list infrastructure --env <e>` | List infrastructure definitions inside an environment.                                        |
+| `harness get infrastructure <id>`       | Get an infrastructure definition (`--env <environment_id>` required).                         |
+| `harness create infrastructure <id>`    | Create an infrastructure definition (`--set name=<name> environmentRef=<env>` …).             |
+| `harness update infrastructure <id>`    | Update an infrastructure definition.                                                          |
+| `harness delete infrastructure <id>`    | Delete an infrastructure definition (`--env <environment_id>` required).                      |
+
+### Service Overrides
+
+| Command                                  | One-line description                                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `harness list service_override --env <e>`| List service overrides for an environment.                                                               |
+| `harness get service_override <id>`      | Get a service override by identifier.                                                                    |
+| `harness create service_override <id>`   | Create a service override (`--set environmentRef=<env> type=ENV_GLOBAL_OVERRIDE\|ENV_SERVICE_OVERRIDE`). |
+| `harness update service_override <id>`   | Update a service override.                                                                               |
+| `harness delete service_override <id>`   | Delete a service override.                                                                               |
 
 ---
 
@@ -279,6 +358,183 @@ Source: [`pkg/spec/har.spec.yaml`](../pkg/spec/har.spec.yaml). Ships as the sepa
 
 ---
 
+## Code (Harness Code)
+
+Source: [`pkg/spec/code.spec.yaml`](../pkg/spec/code.spec.yaml).
+
+Built-in git hosting. Repositories are top-level. PRs, branches, commits, and tags live inside a repo. Compound IDs are `<repo>/<pr-number>`, `<repo>/<branch>`, `<repo>/<sha>`.
+
+### Repositories
+
+| Command                              | One-line description                                                  |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `harness list repository`            | List code repositories in a project.                                  |
+| `harness get repository <id>`        | Get a repository by identifier.                                       |
+| `harness create repository <id>`     | Create a new repository (`--set identifier=<name> [default_branch=main] [description=…] [is_public=true]`). |
+| `harness update repository <id>`     | Update a repository (description, default_branch, is_public).         |
+| `harness delete repository <id>`     | Delete a repository by identifier.                                    |
+
+### Pull Requests
+
+| Command                                          | One-line description                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `harness list pr <repo>`                         | List pull requests for a repository.                                                       |
+| `harness get pr <repo>/<pr_number>`              | Get pull request details.                                                                  |
+| `harness create pr <repo>`                       | Create a pull request (`--set title=… source_branch=… target_branch=…`).                   |
+| `harness update pr <repo>/<pr_number>`           | Update a pull request (`--set title=…`).                                                   |
+| `harness execute pr:merge <repo>/<pr_number>`    | Merge a pull request (`--method merge\|squash\|rebase\|fast-forward`).                     |
+| `harness execute pr:close <repo>/<pr_number>`    | Close a pull request without merging.                                                      |
+| `harness list pr_activity <repo> --pr <n>`       | List PR activity (comments, reviews, state changes).                                       |
+
+### Branches, Commits & Tags
+
+| Command                                  | One-line description                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `harness list branch <repo>`             | List branches in a repository.                                             |
+| `harness get branch <repo>/<branch>`     | Get branch details.                                                        |
+| `harness create branch <repo>`           | Create a branch (`--set name=<branch> target=<sha_or_branch>`).            |
+| `harness delete branch <repo>/<branch>`  | Delete a branch by name.                                                   |
+| `harness list commit <repo>`             | List commits (`--branch <ref>` to scope).                                  |
+| `harness get commit <repo>/<sha>`        | Get commit details.                                                        |
+| `harness list tag <repo>`                | List tags in a repository.                                                 |
+| `harness create tag <repo>`              | Create a tag (`--set name=<tag> target=<sha>`).                            |
+| `harness delete tag <repo>/<tag>`        | Delete a tag by name.                                                      |
+
+---
+
+## Governance
+
+Source: [`pkg/spec/governance.spec.yaml`](../pkg/spec/governance.spec.yaml).
+
+OPA (Open Policy Agent) policies authored in Rego, grouped into **policy sets** that are evaluated on pipeline runs and resource changes.
+
+### Policies
+
+| Command                              | One-line description                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `harness list policy`                | List governance policies.                                                 |
+| `harness get policy <id>`            | Get a policy's details (including its Rego source).                       |
+| `harness create policy <id>`         | Create a policy (`--set name=<name> rego='package main…'`).               |
+| `harness update policy <id>`         | Update a policy's name or Rego source.                                    |
+| `harness delete policy <id>`         | Delete a policy by identifier.                                            |
+
+### Policy Sets
+
+| Command                              | One-line description                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `harness list policy_set`            | List policy sets.                                                                                                 |
+| `harness get policy_set <id>`        | Get a policy set's details.                                                                                       |
+| `harness create policy_set <id>`     | Create a policy set (`--set name=<name> type=pipeline action=onrun enabled=true`).                                |
+| `harness update policy_set <id>`     | Update a policy set (name, enabled, member policies).                                                             |
+| `harness delete policy_set <id>`     | Delete a policy set by identifier.                                                                                |
+
+### Policy Evaluations
+
+| Command                              | One-line description                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `harness list policy_evaluation`     | List recorded policy-set evaluations against resources.                           |
+
+---
+
+## Audit
+
+Source: [`pkg/spec/audit.spec.yaml`](../pkg/spec/audit.spec.yaml).
+
+Read-only access to the audit trail across **every** Harness module. Every create/update/delete produces an `audit_event`.
+
+| Command                          | One-line description                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `harness list audit_event`       | List audit-trail events (defaults to last 7 days; filter via `--from`, `--to`, `--resource-type`, `--action`, `--principal`). |
+| `harness get audit_event <id>`   | Get a single audit event with the YAML diff of the change.                                            |
+
+---
+
+## AI Evals (`aievals`)
+
+Source: [`pkg/spec/aievals.spec.yaml`](../pkg/spec/aievals.spec.yaml).
+
+Define, run, and score evaluations of LLM pipelines and prompts. The lifecycle is **dataset → evaluation → run**, with reusable metrics, metric sets, targets, and models.
+
+### Datasets
+
+| Command                              | One-line description                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `harness list eval_dataset`          | List AI Evals datasets.                                                           |
+| `harness get eval_dataset <id>`      | Get an AI Evals dataset by identifier.                                            |
+| `harness create eval_dataset <id>`   | Create a dataset (`--set name=… identifier=…`).                                   |
+| `harness delete eval_dataset <id>`   | Delete a dataset by identifier.                                                   |
+
+### Evaluations & Runs
+
+| Command                                  | One-line description                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `harness list evaluation`                | List AI Evals evaluations.                                                                                       |
+| `harness get evaluation <id>`            | Get an evaluation by identifier.                                                                                 |
+| `harness create evaluation <id>`         | Create an evaluation (`--set name=… identifier=… dataset_id=… target_id=… metric_set_id=…`).                     |
+| `harness delete evaluation <id>`         | Delete an evaluation by identifier.                                                                              |
+| `harness execute evaluation:run <id>`    | Trigger a new run for an evaluation.                                                                             |
+| `harness list eval_run`                  | List eval runs (optionally scoped to an evaluation as `parentid`).                                               |
+| `harness get eval_run <id>`              | Get an eval run by identifier (status, scores, per-row results).                                                 |
+
+### Metrics & Metric Sets
+
+| Command                                  | One-line description                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `harness list eval_metric`               | List AI Evals metrics.                                                                        |
+| `harness get eval_metric <id>`           | Get a metric by identifier.                                                                   |
+| `harness create eval_metric <id>`        | Create a metric (`--set name=… identifier=… kind=exact_match\|contains\|rubric_judge\|geval`).|
+| `harness delete eval_metric <id>`        | Delete a metric by identifier.                                                                |
+| `harness list eval_metric_set`           | List metric sets.                                                                             |
+| `harness get eval_metric_set <id>`       | Get a metric set by identifier.                                                               |
+| `harness create eval_metric_set <id>`    | Create a metric set (`--set name=… identifier=…`).                                            |
+| `harness delete eval_metric_set <id>`    | Delete a metric set by identifier.                                                            |
+
+### Targets, Models, Suites
+
+| Command                                  | One-line description                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `harness list eval_target`               | List AI Evals targets (LLM endpoints under test).                                             |
+| `harness get eval_target <id>`           | Get a target by identifier.                                                                   |
+| `harness create eval_target <id>`        | Create a target (`--set name=… identifier=… type=prompt`).                                    |
+| `harness delete eval_target <id>`        | Delete a target by identifier.                                                                |
+| `harness list eval_model`                | List AI Evals model definitions.                                                              |
+| `harness get eval_model <id>`            | Get a model definition by identifier.                                                         |
+| `harness create eval_model <id>`         | Create a model (`--set name=… identifier=… provider=openai model_id=gpt-4o`).                 |
+| `harness delete eval_model <id>`         | Delete a model definition by identifier.                                                      |
+| `harness list eval_suite`                | List eval suites (collections of evaluations run together).                                   |
+| `harness get eval_suite <id>`            | Get an eval suite by identifier.                                                              |
+| `harness delete eval_suite <id>`         | Delete an eval suite by identifier.                                                           |
+| `harness execute eval_suite:run <id>`    | Trigger a run for every evaluation in the suite.                                              |
+
+---
+
+## Knowledge Graph (`kg`)
+
+Source: [`pkg/spec/kg.spec.yaml`](../pkg/spec/kg.spec.yaml).
+
+Schema browser plus the HQL (Harness Query Language) execution engine. Schema types are entities, events, metrics, views, relationships, and configs that map every resource in Harness into a unified, typed graph.
+
+### Schema browser
+
+| Command                                                  | One-line description                                                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `harness list kg`                                        | List schema types (`--kind OBJECT_KIND_ENTITY\|EVENT\|METRIC\|VIEW\|RELATIONSHIP\|CONFIG` to filter).                |
+| `harness get kg <type_id>`                               | Get a schema type with full field metadata.                                                                         |
+| `harness list kg:queryable_type`                         | List types that are reachable via HQL.                                                                              |
+| `harness list kg:related_type <type_id>`                 | List types related to a source type via relationship edges (`--kind` to filter).                                    |
+| `harness list kg:connection`                             | List active data-source connections backing the query engine (`valid: false` ⇒ stale data).                         |
+
+### HQL — Harness Query Language
+
+| Command                              | One-line description                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `harness execute hql:run`            | Execute an HQL query (`--query 'find entity "platform:project" \| select { * } \| limit 10'`).        |
+| `harness execute hql:validate`       | Parse-check an HQL query without running it.                                                          |
+| `harness execute hql:explain`        | Show the execution plan for an HQL query.                                                             |
+| `harness execute hql:grammar`        | Fetch the HQL ANTLR4 grammar (useful for editor tooling).                                             |
+
+---
+
 ## Interactive TUI (`--ui`)
 
 Many commands support a `--ui` flag that launches an interactive terminal UI (Bubble Tea TUI). It requires a TTY on both stdin and stdout — running under a pipe, in CI, or with output redirected will error with `--ui requires an interactive terminal (TTY)`.
@@ -290,13 +546,19 @@ Two flavors:
 
 ### `list` commands with `--ui`
 
-| Module     | Commands                                                                                                                                                                                                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`     | `auth profiles`, `list module`, `list noun`                                                                                                                                                                                                    |
-| `platform` | `list organization`, `list project`, `list user`, `list user_group`, `list service_account`, `list role`, `list role_assignment`, `list resource_group`, `list permission`, `list setting`, `list connector`, `list secret`, `list delegate` |
-| `pipeline` | `list pipeline`, `list pipeline_v1`, `list execution`, `list execution_step`, `list execution_log`, `list trigger`, `list input_set`, `list template`, `list approval_instance`, `list freeze_window`                                          |
-| `iacm`     | `list workspace`                                                                                                                                                                                                                               |
-| `har`      | `list registry`, `list artifact`, `list artifact_version`, `list artifact_file`                                                                                                                                                                |
+| Module       | Commands                                                                                                                                                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`       | `auth profiles`, `list module`, `list noun`                                                                                                                                                                                                    |
+| `platform`   | `list organization`, `list project`, `list user`, `list user_group`, `list service_account`, `list role`, `list role_assignment`, `list resource_group`, `list permission`, `list setting`, `list connector`, `list secret`, `list delegate`, `list delegate_token`, `list entity_usage` |
+| `pipeline`   | `list pipeline`, `list pipeline_v1`, `list execution`, `list execution_step`, `list execution_log`, `list trigger`, `list input_set`, `list template`, `list approval_instance`, `list freeze_window`                                          |
+| `cd`         | `list service`, `list environment`, `list infrastructure`, `list service_override`                                                                                                                                                             |
+| `iacm`       | `list workspace`                                                                                                                                                                                                                               |
+| `har`        | `list registry`, `list artifact`, `list artifact_version`, `list artifact_file`                                                                                                                                                                |
+| `code`       | `list repository`, `list pr`, `list branch`, `list commit`, `list tag`, `list pr_activity`                                                                                                                                                     |
+| `governance` | `list policy`, `list policy_set`, `list policy_evaluation`                                                                                                                                                                                     |
+| `audit`      | `list audit_event`                                                                                                                                                                                                                             |
+| `aievals`    | `list eval_dataset`, `list evaluation`, `list eval_run`, `list eval_metric`, `list eval_metric_set`, `list eval_target`, `list eval_model`, `list eval_suite`                                                                                  |
+| `kg`         | `list kg`, `list kg:queryable_type`, `list kg:connection`                                                                                                                                                                                      |
 
 ### `get` commands with `--ui`
 
@@ -318,6 +580,7 @@ Two flavors:
 ## Conventions used in this doc
 
 - **`<id>`** placeholder — the resource identifier (e.g. pipeline ID, project ID).
+- **Compound IDs** — code, governance, and pipeline-execution resources use `<parent>/<child>` forms (e.g. `<repo>/<pr_number>`, `<pipeline>/<execId>`). The CLI accepts the same form everywhere a parent is required.
 - **Get-then-put** updates — `update` verbs accept `--set key=value` and `--del key` (instead of a full body) for fields the API doesn't natively support PATCH on.
 - **YAML I/O** — `-f file.yaml` reads the body from a file; `-f -` reads from stdin; without `-f`, `get` prints YAML by default.
 - **Output format** — every command supports `--format json|jsonl|table|text|csv|tsv|markdown`; defaults are `table` for `list` and `text` for everything else.
