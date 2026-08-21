@@ -1,17 +1,11 @@
-<!--
-title: Harness CLI — FAQ
-audience: Developers using or evaluating the Harness CLI
-status: Public beta
--->
-
 # Harness CLI — FAQ
 
 Questions we get most often, answered by the people who work on the CLI.
 
-Don't see your question? Open a [discussion](https://github.com/harness/cli/discussions) or an [issue](https://github.com/harness/cli/issues). We triage every one.
+Don't see your question? [Open a discussion](https://github.com/harness/cli/discussions) or an [issue](https://github.com/harness/cli/issues). We triage every one.
 
-> [!TIP]
 > **In a hurry?** Install, log in, and see everything you can do:
+>
 > ```sh
 > curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh | sh
 > harness auth login
@@ -23,15 +17,16 @@ Don't see your question? Open a [discussion](https://github.com/harness/cli/disc
 ## Contents
 
 | Section | What's inside |
-|---|---|
+| --- | --- |
 | [Getting started](#getting-started) | Install, upgrade, uninstall, version |
 | [Grammar and discovery](#grammar-and-discovery) | Verbs, nouns, `--help`, `list noun --matrix` |
-| [Authentication and profiles](#authentication-and-profiles) | Login, SSO, profiles, credential storage |
+| [Authentication and profiles](#authentication-and-profiles) | Login, SSO, PAT/SAT, profiles, credential storage |
 | [Daily use](#daily-use) | Workflows, `--set`, `-f`, filters, scope |
+| [Harness Code](#harness-code) | PRs, reviews, merge, checks, review insights |
 | [Output, scripting, and shell integration](#output-scripting-and-shell-integration) | Formats, exit codes, completion, `NO_COLOR` |
 | [Interactive TUI (`--ui`)](#interactive-tui---ui) | Browsers, pickers, live log viewer |
 | [Comparisons](#comparisons) | vs. old CLIs, REST, Terraform, `curl` |
-| [AI agents](#ai-agents) | Claude Code, MCP, RBAC, blast radius |
+| [AI agents](#ai-agents) | Claude Code, Cursor, MCP, RBAC, blast radius |
 | [Extending and contributing](#extending-and-contributing) | Specs, plugins, local dev, issues |
 | [Trust and security](#trust-and-security) | `curl \| sh`, cosign, telemetry, reporting |
 | [Troubleshooting](#troubleshooting) | Common errors and how to unstick |
@@ -42,38 +37,51 @@ Don't see your question? Open a [discussion](https://github.com/harness/cli/disc
 
 ### How do I install it?
 
+**macOS / Linux**
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh | sh
 ```
 
-Places `harness` in `~/.local/bin`. Override with `HARNESS_INSTALL_DIR` or the installer's `--install-dir` flag. Prebuilt binaries for every release are on the [releases page](https://github.com/harness/cli/releases).
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/harness/cli/main/install.ps1 | iex
+```
+
+Places `harness` in `~/.local/bin` on Unix or `%LOCALAPPDATA%\Programs\harness` on Windows. Override with `--install-dir` / `-InstallDir`. Prebuilt binaries for every release are on the [releases page](https://github.com/harness/cli/releases). The default installer also registers the `har` (Artifact Registry) plugin from the same bundle.
+
+See [`docs/manual-install.md`](manual-install.md) if you need to install from a downloaded archive or behind a proxy.
 
 ### Which platforms are supported?
 
 | Platform | Architectures | Status |
-|---|---|---|
+| --- | --- | --- |
 | macOS | arm64, amd64 | Supported |
 | Linux | amd64, arm64 | Supported |
-| Windows | — | WSL only today |
+| Windows | amd64, arm64 | Supported (native binary + PowerShell installer) |
 
-Homebrew, `apt`, and `yum` packages - Coming Soon.
+Homebrew, `apt`, and `yum` packages — coming soon.
 
 ### How do I upgrade?
 
 ```sh
-harness install cli
+harness install cli                  # upgrade core + installed modules to latest
+harness install cli --version v3.2.1 # pin a specific version
+harness install cli --core-only      # upgrade harness only, skip module updates
+harness install module har           # upgrade a single module/plugin
 ```
 
-Checks the GitHub releases API and replaces the running binary in place. Re-running the `curl | sh` installer also works.
+Re-running the `curl | sh` or `irm | iex` installer also works.
 
 ### How do I uninstall?
 
 ```sh
-rm ~/.local/bin/harness    # binary
-rm -rf ~/.harness          # credentials + config (optional)
+rm ~/.local/bin/harness              # binary (Unix)
+rm -rf ~/.harness                    # credentials + config (optional)
 ```
 
-There's nothing else on your machine.
+On Windows, remove the install directory you chose (default `%LOCALAPPDATA%\Programs\harness`) and delete `%USERPROFILE%\.harness` if you want to clear config.
 
 ### What version am I running?
 
@@ -82,7 +90,7 @@ harness version
 harness version --format json   # for scripts
 ```
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -94,13 +102,11 @@ harness version --format json   # for scripts
 harness <verb> <noun> [identifier] [flags]
 ```
 
-Six verbs — `list`, `get`, `create`, `update`, `delete`, `execute` — plus `push` and `pull` for artifacts.
-
-Self-management commands (`auth`, `install`, `version`, `debug`) sit outside the grammar because they act on the CLI itself, not on a Harness resource.
+Core verbs — `list`, `get`, `create`, `update`, `delete`, `execute` — plus `push`, `pull`, and `configure` for artifacts. Self-management commands (`auth`, `install`, `version`, `debug`) sit outside the grammar because they act on the CLI itself, not on a Harness resource.
 
 ### Why only six verbs?
 
-To keep the surface predictable. Every resource plugs into the same six verbs — no `deploy-with-canary`, no `pipeline-v2`. When a resource needs a focused action, we add a qualified noun (`execution:abort`, `pr:merge`) instead of a new verb.
+To keep the surface predictable. Every resource plugs into the same verbs — no `deploy-with-canary`, no `pipeline-v2`. When a resource needs a focused action, we add a **qualified noun** (`execution:abort`, `pr:merge`) instead of inventing a new verb.
 
 ### How do I find the command for X?
 
@@ -108,31 +114,50 @@ To keep the surface predictable. Every resource plugs into the same six verbs �
 harness list noun                    # every noun the CLI knows
 harness get noun pipeline            # aliases, fields, commands for one noun
 harness list module                  # loaded modules
-harness get module pipeline          # nouns and guides for a module
+harness get module code              # nouns and guides for a module
+harness list noun --matrix           # full noun × verb matrix
 ```
 
 Every command supports `--help` at every depth. Typos get "did you mean…?" suggestions.
+
+For the full command catalog, see the [Command Reference](Command-Reference.md) wiki page (or `docs/Command-Reference.md` in the repo).
 
 ### What's a "qualified noun" like `pr:merge` or `execution:abort`?
 
 A sub-operation on the same resource. Keeps the verb set closed:
 
 ```sh
-harness list pr:mine                       # my open PRs across every repo
-harness execute execution:abort <exec-id>  # abort a running execution
-harness execute pr:merge <repo>/<num>      # merge a PR
-harness get pipeline:summary <id>          # condensed pipeline view
+harness list pr:mine                          # PRs you authored, across every repo
+harness list pr:review_pending                # PRs awaiting your review, across every repo
+harness execute pr:merge <repo>/<num>         # merge a PR
+harness execute pr:review <repo>/<num>          # approve or request changes
+harness execute execution:abort <exec-id>     # abort a running execution
+harness get pipeline:summary <id>             # condensed pipeline view
+harness get pr:insight <repo>/<num>           # AI risk summary for a PR
 ```
 
 Everything after `:` is spec-defined, so `--help` on each variant lists its flags.
 
 ### How many commands and modules are there today?
 
-Latest release: **12 module spec files, 87 distinct nouns, 279 commands.
+**10 public modules**, **276 commands**, **86 nouns** (as of CLI 3.x). Three additional modules (`kg`, `aievals`, `fme`) ship in the binary but are gated to `harness.io` accounts.
 
-Run `harness list noun` on your install for the live number.
+| Module | Commands | What it covers |
+| --- | --- | --- |
+| `core` | 22 | Auth, install, discovery, debug |
+| `platform` | 48 | Orgs, projects, connectors, secrets, delegates, agents |
+| `pipeline` | 45 | Pipelines, executions, logs, triggers, templates, approvals |
+| `cd` | 20 | Services, environments, infrastructure |
+| `iacm` | 13 | Terraform workspaces, Ansible |
+| `har` | 47 | Artifact Registry (plugin binary) |
+| `code` | 41 | Harness Code — repos, PRs, reviews, checks |
+| `gitops` | 27 | GitOps agents, apps, clusters, repos |
+| `governance` | 11 | OPA policies and policy sets |
+| `audit` | 2 | Audit trail |
 
-<sub>[↑ back to top](#contents)</sub>
+Run `harness list noun --matrix` on your install for the live number — it always reflects what's loaded in your binary and profile.
+
+[↑ back to top](#contents)
 
 ---
 
@@ -140,12 +165,38 @@ Run `harness list noun` on your install for the live number.
 
 ### How do I log in?
 
+**Interactive (PAT/SAT wizard)**
+
 ```sh
-harness auth login       # paste a PAT, saved to a named profile
+harness auth login
 ```
 
-OAuth based login  - Coming Soon.
+**Non-interactive (CI, scripting)**
 
+```sh
+harness auth login \
+  --api-url app.harness.io \
+  --api-token <pat-or-sat> \
+  --org <org> \
+  --project <project> \
+  --overwrite
+```
+
+Or skip profiles entirely and set `HARNESS_API_KEY` + `HARNESS_ACCOUNT` (see [docs/auth.md](auth.md)).
+
+**Browser SSO**
+
+```sh
+harness auth login --sso
+```
+
+Opens a browser OAuth flow. Tokens are stored in the OS keychain where available. Refresh with `harness auth sso_refresh`; check expiry with `harness auth sso_status`.
+
+Both **PAT** (`pat.…`) and **SAT** (`sat.…`) tokens are supported. SATs may need manual scope after login:
+
+```sh
+harness auth setscope --org myorg --project myproject
+```
 
 ### How do I switch between accounts or environments?
 
@@ -157,33 +208,38 @@ harness auth login --profile staging
 harness auth setscope --profile prod --org acme --project checkout
 
 harness auth profiles                       # list them
-harness auth status                         # active profile
-harness auth setdefault prod                # persist the default
-harness --profile staging list pipeline     # override per invocation
+harness auth status                         # active profile + validation
+export HARNESS_PROFILE=staging              # default for the shell session
+harness --profile staging list pipeline       # override per invocation
 ```
+
+There is no `auth setdefault` command — use `HARNESS_PROFILE` or `--profile` per invocation.
 
 ### Which profile does the CLI pick?
 
 Resolved in this order — the first match wins:
 
 | Priority | Source |
-|---|---|
+| --- | --- |
 | 1 | `--profile` flag |
-| 2 | `HARNESS_API_KEY` env var (plus `HARNESS_ACCOUNT_ID`) |
+| 2 | `HARNESS_API_KEY` env var (plus `HARNESS_ACCOUNT`, optional org/project) |
 | 3 | `HARNESS_PROFILE` env var |
-| 4 | Default profile from `~/.harness/config` |
+| 4 | CI runner env vars (auto-detected) |
+| 5 | `default` profile from `~/.harness/config.yaml` |
+
+When `--profile` is set, auth env vars are ignored entirely — no blending between modes.
 
 ### Can I use the CLI without a Harness account?
 
-No — every command hits the Harness API. You can install the CLI and run `harness list noun` without an account to browse the grammar; nothing else works offline.
+No — every resource command hits the Harness API. You can install the CLI and run `harness list noun` without an account to browse the grammar; nothing else works offline.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
 ## Daily use
 
-### Show me a real workflow
+### Show me a real workflow — pipelines
 
 Deploy a service, watch it, abort if it goes sideways:
 
@@ -193,11 +249,14 @@ harness list pipeline
 harness get pipeline deploy-checkout
 
 # Run it
-harness execute pipeline deploy-checkout --set image_tag=v2.31.4 --set env=prod
+harness execute pipeline deploy-checkout --set image_tag=v2.31.4
 
 # Watch
 harness list execution --filter pipeline_id=deploy-checkout --limit 5
 harness get execution_log <pipeline-id>/<execution-id> --follow
+
+# Or open the live log viewer (TTY required)
+harness get execution_log <pipeline-id>/<execution-id> --ui
 
 # Abort if needed
 harness execute execution:abort <execution-id>
@@ -209,11 +268,11 @@ Two ways, and you can mix them:
 
 ```sh
 # Inline
-harness create secret my-token --set value=abc123 --set scope=project
+harness create secret my-token --set value=abc123
 
 # From a YAML file (or stdin)
 harness create secret -f secret.yaml
-cat secret.yaml | harness create secret -f
+cat secret.yaml | harness create secret -f -
 
 # From a file, with an override
 harness update pipeline deploy-checkout -f pipeline.yaml --set variables.region=us-east-2
@@ -227,11 +286,9 @@ harness list execution --limit 50 --offset 100
 harness list execution --all                     # walk every page
 harness list execution --count                   # total only, no rows
 harness list audit_event --since 24h
-harness list audit_event --filter "action=execute,resource_type=pipeline"
 ```
 
-> [!WARNING]
-> `--all` is convenient but chatty on large collections. Pipe through `head` or add `--filter` first.
+> **Note:** `--all` is convenient but chatty on large collections. Add `--filter` or `--limit` first when exploring.
 
 ### How do I change scope for one command?
 
@@ -243,7 +300,50 @@ harness --level org list connector    # some nouns exist at multiple levels
 
 Flags override the profile's default scope for that invocation only.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
+
+---
+
+## Harness Code
+
+### Can I do my whole PR workflow from the terminal?
+
+Yes — that's what the `code` module is for. A typical flow:
+
+```sh
+# See what's on your plate
+harness list pr:mine --state open
+harness list pr:review_pending
+
+# Open and review
+harness create pr my-repo --set title="fix: retry" source_branch=fix/retry
+harness get pr my-repo/42
+harness list pr_check my-repo/42              # checks tied to pipeline executions
+harness execute pr:review my-repo/42 --decision approve
+harness create pr_comment my-repo/42 -f review.md
+
+# Merge
+harness execute pr:merge my-repo/42 --method squash --delete-branch
+```
+
+Compound IDs use `<repo>/<pr_number>` — not separate `--pr` flags.
+
+### What are "review insights" commands?
+
+Harness Code AI review surfaces risk summaries, suggested reviewers, and success criteria through the same CLI grammar:
+
+```sh
+harness get pr:insight <repo>/<pr>
+harness get pr:review_group <repo>/<pr>
+harness list pr_suggested_reviewer <repo>/<pr>
+harness list pr_success_criterion <repo>/<pr>
+```
+
+### How does `--author` work on `list pr`?
+
+Pass an email, Harness UID, or numeric principal ID — the CLI resolves it automatically. You can also look up principals with `harness list code_principal --search <name>`.
+
+[↑ back to top](#contents)
 
 ---
 
@@ -252,10 +352,10 @@ Flags override the profile's default scope for that invocation only.
 ### What output formats are supported?
 
 | Format | Default for | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `table` | `list` | Human-readable, terminal-width aware |
 | `text` | `get` | Key: value lines |
-| `json` | — | Full array on `list`, object on `get` |
+| `json` | — | Full API response (envelope included) |
 | `jsonl` | — | One record per line — best for streaming and agents |
 | `yaml` | `get` (some) | Round-trippable with `-f` |
 | `csv`, `tsv` | — | For spreadsheets and Unix pipelines |
@@ -269,40 +369,49 @@ harness list execution --format jsonl | head -100
 harness get pipeline my-pipe --yaml > pipe.yaml
 ```
 
+On `list`, `table`/`csv`/`tsv` show projected columns only. On any verb, `--format json` returns the raw API envelope — use that when you need fields not shown in the table.
+
 ### Is the JSON contract stable?
 
-Field names on `list`/`get` output are covered by our compatibility contract and change only on a major version. Fields we add are additive. 
-
+Field names on `list`/`get` output are covered by our compatibility contract and change only on a major version. Fields we add are additive.
 
 ### How do I enable tab completion?
 
+**Zsh (recommended — live in shell)**
+
 ```sh
-# bash
-harness completion bash > /etc/bash_completion.d/harness
+source <(harness completion zsh)   # add to ~/.zshrc
+```
 
-# zsh
-harness completion zsh > "${fpath[1]}/_harness"
+**Bash**
 
-# fish
+```sh
+source <(harness completion bash)   # add to ~/.bashrc
+```
+
+**Fish**
+
+```sh
 harness completion fish > ~/.config/fish/completions/harness.fish
 ```
 
-Completion is live-API-backed where it makes sense — `harness get pipeline <TAB>` calls the API and lists real pipeline IDs, cached briefly on disk.
-
+Completion is live-API-backed where it makes sense — `harness list pr <repo><TAB>` calls the API and lists real PR numbers. Code commands use contextual completion sequences (repo → PR → comment).
 
 ### Where does the CLI keep its files?
 
 Everything under `~/.harness/`:
 
 | Path | Contents |
-|---|---|
-| `config` | Profiles and default scope |
+| --- | --- |
+| `config.yaml` | Profile metadata (no tokens) |
+| `credentials` | Tokens only |
 | `completions-cache/` | Cached IDs for live tab completion |
-| `logs/` | Recent debug logs when `HARNESS_DEBUG=1` |
+| `bin/` | Installed plugin binaries (e.g. `harness-har`) |
+| `update-check.json` | Background update-check cache |
 
-Override the whole location with `HARNESS_CONFIG_HOME`.
+Override the config location with `HARNESS_CONFIG_HOME`.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -315,66 +424,74 @@ Opens a Bubble Tea TUI for browsing, picking, or watching — a middle ground be
 ```sh
 harness list pipeline --ui         # paged, searchable browser
 harness list execution --ui
+harness list pr:mine --ui
 harness get project --ui           # org-aware picker
-harness get workspace --ui
 harness get artifact_version --ui
 
 # Live log viewer with a step graph
 harness get execution_log <pipeline-id>/<execution-id> --ui
 ```
 
-Every paged `list` command gets `--ui` for free — the flag is auto-wired from the spec, not hand-added.
+Every paged `list` command gets `--ui` for free — the flag is auto-wired from the spec, not hand-added per command.
 
 ### When does `--ui` refuse to run?
 
-> [!WARNING]
-> `--ui` requires a TTY. It **will not** run in CI, under a pipe, or with redirected output. Use `--follow` and `--format jsonl` there instead.
+> **`--ui` requires a TTY.** It will not run in CI, under a pipe, or with redirected output. Use `--follow` and `--format jsonl` there instead.
 
 Other restrictions:
+
 - Mutually exclusive with `--format`, `--out`, and shell redirection.
 - On the log viewer, don't combine with `--stage`/`--step` — use the `<pipeline-id>/<execution-id>` form and navigate inside the TUI.
+
+For searching log output in scripts, redirect plain-text logs and use `grep`/`rg`/`less`:
+
+```sh
+harness get execution_log <id> --follow | grep -i error
+```
 
 ### Are keys configurable?
 
 Not yet. Defaults follow common conventions:
 
 | Key | Action |
-|---|---|
+| --- | --- |
 | Arrows or `hjkl` | Navigate |
-| `/` | Filter |
+| `/` | Filter (list browser) |
 | `enter` | Drill in |
 | `q` or `ctrl-c` | Quit |
 | `?` | Keybinding overlay |
 
-<sub>[↑ back to top](#contents)</sub>
+The live log viewer supports step selection, tab switching (logs/details/inputs/outputs), refresh, and save-to-file — see `harness get execution_log --help`.
+
+[↑ back to top](#contents)
 
 ---
-
 
 ## Comparisons
 
 ### How is this different from the older Harness CLIs?
 
-In the past, most of the Harness Modules did not had any CLI. So the developer experience was fragmented. The old cli `hc` will be deprecated in the upcoming releases.
+Most Harness modules never had a first-class CLI — the developer experience was fragmented. The legacy `hc` CLI is being deprecated in favor of this unified binary.
 
-The new CLI is one binary that covers every module through the same grammar and the same auth.
+The new CLI is **one grammar** that covers every module through the same auth, discovery, and output conventions. Legacy tools keep working through a deprecation window — no same-day cutover.
 
-> [!NOTE]
-> Legacy CLIs keep working through the beta and a deprecation window after GA. No same-day cutover.
+### How does Harness Code CLI compare to `gh` / `glab`?
+
+The `code` module covers the core repo/PR loop (create, list, comment, review, merge, checks) with Harness-specific advantages: cross-repo queues (`pr:mine`, `pr:review_pending`), review insights, and PR checks that carry pipeline execution IDs natively. See [`docs/harness-cli-positioning.md`](harness-cli-positioning.md) for a detailed comparison.
 
 ### Should I use the CLI or the REST API?
 
 | Use case | Reach for |
-|---|---|
+| --- | --- |
 | Interactive work, scripting, CI glue | **CLI** — shorter, consistent auth and output |
-| Building a service that talks to Harness | **REST API or the language SDKs** — the CLI isn't designed to be embedded |
+| Building a service that talks to Harness | **REST API or language SDKs** — the CLI isn't designed to be embedded |
 
 ### Should I use the CLI or the Terraform provider?
 
 Different jobs.
 
 | Tool | Best for |
-|---|---|
+| --- | --- |
 | Terraform provider | Declarative infrastructure — state files, plan/apply, drift detection |
 | Harness CLI | Imperative work — one-shot commands, exploration, incident response, ad-hoc CI steps |
 
@@ -387,12 +504,12 @@ You can. Things the CLI does that `curl` doesn't, unless you rebuild them:
 - One auth flow across every Harness endpoint, including SSO refresh
 - Live tab completion of real resource IDs
 - Consistent `--format`, filtering, and paging on every list endpoint
-- Interactive TUI for browsing
-- Stable, snapshot-tested output contracts
+- Interactive TUI for browsing and live log viewing
+- Self-describing grammar (`list noun --matrix`) for humans and agents
 
 For a one-off request, `curl` is fine. For anything you'd re-run, the CLI ends up shorter.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -400,28 +517,39 @@ For a one-off request, `curl` is fine. For anything you'd re-run, the CLI ends u
 
 ### Can I hand this to Claude Code / Cursor / Copilot CLI?
 
-Yes — this is one of the two audiences we designed for. Point the agent at `harness list noun --matrix --format json` and it has the entire action surface as structured data. Ask it to prefer `harness <verb> <noun>` over raw REST.
+Yes — this is one of the two audiences we designed for. Point the agent at:
+
+```sh
+harness list noun --matrix --format json
+harness get module code --format json
+harness get noun pr --format json
+```
+
+… and it has the entire action surface as structured data. Ask it to prefer `harness <verb> <noun>` over raw REST. The [Command Reference](Command-Reference.md) and [cheat sheet section](Command-Reference.md#cheat-sheet-for-ai-agents) are written for agent consumption.
+
+The CLI also detects and reports the coding agent in telemetry (Claude Code, Cursor, Codex, Cline, and others) so operators know how the CLI is being driven.
 
 ### Does the CLI enforce RBAC when an agent runs it?
 
-The CLI doesn't enforce anything — the Harness API does. Every request goes through the same auth, RBAC, and audit path as the web UI. An agent using the CLI is a client with a token; whatever that token can do, the agent can do. No side channel, no "AI mode."
+The CLI doesn't enforce anything — the **Harness API** does. Every request goes through the same auth, RBAC, and audit path as the web UI. An agent using the CLI is a client with a token; whatever that token can do, the agent can do. No side channel, no "AI mode."
 
-> [!TIP]
-> Give agents scoped tokens the same way you'd give a service account one.
+> Give agents scoped tokens the same way you'd give a service account one — project-scoped PATs or SATs, not admin tokens.
 
 ### Is there an MCP server?
 
-Yes — Harness supports official Harness MCP.
+**Yes, for Cursor and compatible hosts** — the official [Harness Cursor plugin](https://github.com/harness/harness-ai) ships consolidated MCP tools (`harness_list`, `harness_get`, `harness_create`, etc.) that cover 160+ resource types.
+
+A **native CLI MCP server** (`harness mcp serve`) is on the roadmap but not shipped yet. Until then, use the plugin MCP or point agents at `harness list noun --matrix` + `--format json`.
 
 ### Can an agent break something in production?
 
 An agent with a production token can do whatever that token permits — same as any script. Controls to reach for:
 
-- **Scoped PATs** (project-scoped or role-scoped) instead of admin tokens
-- **Confirmation prompts** — `delete` and some `execute:*` variants require `--yes` on the command line; instruct the agent never to pass it
-- **The audit trail** — catches everything after the fact
+- **Scoped PATs/SATs** (project-scoped or role-scoped) instead of admin tokens
+- **Confirmation prompts** — `delete` and some `execute` variants require explicit confirmation; instruct the agent never to bypass them
+- **The audit trail** — `harness list audit_event` catches everything after the fact
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -433,13 +561,20 @@ An agent with a production token can do whatever that token permits — same as 
 
 ### How do I add a new command?
 
-For most nouns, add or edit a spec file under [`pkg/spec/`](https://github.com/harness/cli/tree/main/pkg/spec) — declarative YAML that describes the verb, noun, HTTP endpoint, flags, and output shape. **No Go code needed for the common case.**
+For most nouns, add or edit a spec file under `pkg/spec/` — declarative YAML that describes the verb, noun, HTTP endpoint, flags, and output shape. **No Go code needed for the common case.**
 
-For commands with custom logic (artifact push/pull, the log viewer), write a handler under `modules/<module>/` and reference it from the spec. Full walkthrough in [`docs/docs/contributing/adding-a-command.md`](https://github.com/harness/cli/blob/main/docs/docs/contributing/adding-a-command.md).
+For commands with custom logic (artifact push/pull, the log viewer, PR merge body builders), write a handler under `modules/<module>/` and reference it from the spec. Full walkthrough in [`AGENTS.md`](../AGENTS.md).
 
 ### Can I write a plugin or a whole module?
 
-Yes, the Plugin SDK is available. The Artifact Registry (`harness-har`) already ships as a companion binary using the pattern we'll open to the community — external module, same grammar, discovered at runtime.
+Yes. The Artifact Registry (`har`) already ships as a companion binary — same grammar, separate `go.mod`, installed via `harness install plugin har`. See [`docs/plugins.md`](plugins.md) for the plugin packaging model.
+
+```sh
+harness install plugin har                             # by name
+harness install plugin https://example.com/foo.tar.gz  # from a tarball URL
+harness install plugin ./foo.tar.gz                    # from a local tarball
+harness list plugin                                    # what's installed
+```
 
 If you have a use case, open a discussion so we know what you need before the SDK freezes.
 
@@ -448,22 +583,23 @@ If you have a use case, open a discussion so we know what you need before the SD
 ```sh
 git clone https://github.com/harness/cli
 cd cli
-make build
-./bin/harness list noun
+task build                              # requires go-task: brew install go-task
+cp bin/harness ~/.local/bin/harness     # active binary path
+harness list noun
 ```
 
-`make test` runs unit tests. `make e2e` runs the integration suite against a Harness account — you'll need one and a PAT.
+`task build:main` skips the HAR plugin for faster iteration when you're not touching artifact code. `go test ./...` runs unit tests.
 
 ### Where do I file bugs or requests?
 
 | Channel | Use for |
-|---|---|
+| --- | --- |
 | [Issues](https://github.com/harness/cli/issues) | Bugs, feature requests, "what does this flag do?" |
 | [Discussions](https://github.com/harness/cli/discussions) | Design conversations, ideas |
 
-We triage every issue. Response time in beta is usually one working day.
+We triage every issue.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -471,36 +607,25 @@ We triage every issue. Response time in beta is usually one working day.
 
 ### What does `curl … | sh` actually run?
 
-The installer script at [`install.sh`](https://github.com/harness/cli/blob/main/install.sh). It:
+The installer script at [`install.sh`](https://raw.githubusercontent.com/harness/cli/main/install.sh). It:
 
 1. Detects your OS/arch.
 2. Downloads the matching binary and checksum from GitHub releases.
 3. Verifies the checksum. If `cosign` is on your PATH, verifies the signature too.
-4. Moves the binary into `$HOME/.local/bin` (or `HARNESS_INSTALL_DIR`).
-5. Prints a hint to add that directory to your `PATH` if it isn't already.
+4. Moves the binary into the install directory.
+5. Optionally registers the `har` plugin and shell completions.
 
-It doesn't touch anything outside `$HOME/.local/bin`, doesn't require root, and doesn't modify shell configs unless you pass `--modify-shell`.
+It doesn't touch anything outside the install directory, doesn't require root, and doesn't modify shell configs unless you pass `--modify-shell`.
 
-> [!TIP]
-> Read it before you run it: `curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh | less`.
+> Read it before you run it: `curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh | less`
 
 ### Can I verify releases with cosign?
 
-Yes. Every release binary is signed with keyless [Sigstore](https://www.sigstore.dev/):
+Yes. Every release binary is signed with keyless Sigstore. See [`BUILD.md`](../BUILD.md) for verification commands.
 
-```sh
-cosign verify-blob \
-  --certificate harness_linux_amd64.pem \
-  --signature harness_linux_amd64.sig \
-  --certificate-identity-regexp 'https://github.com/harness/cli/.github/workflows/release.yml@refs/tags/v.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  harness_linux_amd64
-```
-
-> [!IMPORTANT]
 > Report security issues to **security@harness.io**, not the public tracker.
 
-<sub>[↑ back to top](#contents)</sub>
+[↑ back to top](#contents)
 
 ---
 
@@ -508,20 +633,34 @@ cosign verify-blob \
 
 ### `--ui requires an interactive terminal (TTY)`
 
-You're running in an environment without a TTY on stdin or stdout (CI, a pipe, a headless container). Drop `--ui` and use `--format`/`--follow` instead.
+You're running in an environment without a TTY on stdin or stdout (CI, a pipe, a headless container). Drop `--ui` and use `--format jsonl` / `--follow` instead.
 
 ### `authentication failed` (exit `2`)
 
 Run `harness auth status`. Common causes:
 
-- PAT expired or was rotated → re-run `harness auth login`.
+- PAT/SAT expired or was rotated → re-run `harness auth login`.
 - `HARNESS_API_KEY` set to a stale value → `unset HARNESS_API_KEY` if you meant to use a profile.
-- Wrong account → `harness --profile <name> list account`.
+- Wrong account → `harness --profile <name> auth status`.
+- SSO token expired → `harness auth sso_refresh` or re-run `harness auth login --sso`.
+
+### `not logged in` / SAT can't list orgs
+
+Service account tokens are often scoped to specific resources. Log in with the SAT, then set scope manually:
+
+```sh
+harness auth login --api-token sat.xxx --overwrite
+harness auth setscope --org myorg --project myproject
+```
+
+Or use `--no-validate` during login if validation fails due to limited SA permissions, then verify with `harness auth status`.
 
 ### `resource not found` (exit `3`) on something I can see in the UI
 
 Almost always a scope mismatch. Check `harness auth status` for the active org/project, and try adding `--org` and `--project` explicitly. Some resources live at account or org level and won't appear under a project scope.
 
-<sub>[↑ back to top](#contents)</sub>
+### Command exists in docs but not on my install
 
----
+Run `harness version` and compare to [releases](https://github.com/harness/cli/releases). Some modules (`kg`, `aievals`, `fme`) are hidden unless your profile is on a `harness.io` account. Run `harness list module` to see what's loaded for you.
+
+[↑ back to top](#contents)
