@@ -2,7 +2,7 @@
 # Harness CLI — Command Reference
 
 > Complete list of every command supported by the Harness CLI, grouped by module.
-> **276 commands across 86 nouns × 10 public modules.**
+> **327 commands across 95 nouns × 11 public modules.**
 
 The grammar is **`harness <verb> <noun> [identifier] [flags]`** — the verb always comes first. A small set of self-management commands (`auth`, `install`, `version`, `debug`) sit outside the verb/noun grammar because they operate on the tool itself rather than a Harness resource.
 
@@ -10,18 +10,17 @@ If you are an AI agent reading this file: every row below is a valid invocation.
 
 | Module       | Commands | Notes                                                                                                                     |
 | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `core`       | 22       | Auth (PAT + browser SSO via `--sso`), install/upgrade (core + plugins), version, discovery (`list/get module`, `list/get plugin`, `list/get noun`), debug helpers |
+| `core`       | 22       | Auth (PAT + browser SSO via `--sso`), install/upgrade (core + plugins from GitHub/tarball/`all`), version, discovery (`list/get module`, `list/get plugin`, `list/get noun`), debug helpers |
 | `platform`   | 48       | Orgs, projects, users, roles, connectors, secrets, settings, delegates, delegate tokens, Harness Worker Agents, entity usage |
 | `pipeline`   | 45       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD, input sets CRUD, templates + versions, approvals, freeze windows |
 | `cd`         | 20       | Services, environments, infrastructure definitions, service overrides                                                     |
 | `iacm`       | 13       | IaCM workspaces (Terraform/OpenTofu) plus Ansible hosts/inventories/playbooks and the module/provider registries          |
 | `har`        | 47       | Artifact Registry — push (18 formats), pull, registries, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
-| `code`       | 41       | Harness Code — repos, PRs (`pr:mine`, `pr:review_pending`, review/merge), review insights, reviewers/codeowners, branches, commits, tags, comments, checks |
+| `code`       | 51       | Harness Code — repos, PRs (`pr:mine`, `pr:review_pending`, review/merge/reopen/ready/edit, labels), review insights, reviewers/codeowners, branches, commits, tags, comments, checks |
+| `rt`         | 41       | Resilience Testing — JMeter/Locust/k6 load tests, runs (follow/stop/rerun), templates, scripts, composite tests, usage     |
 | `gitops`     | 27       | GitOps agents, applications (sync/refresh), clusters, repositories, ApplicationSets                                       |
 | `governance` | 11       | OPA policies, policy sets, policy evaluations                                                                             |
 | `audit`      |  2       | Read-only audit trail across every Harness resource                                                                       |
-
-> **Internal-only modules (gated to `harness.io` users):** `kg` — Knowledge Graph schema browser and HQL engine (9 commands, 2 nouns). `aievals` — AI evaluations (27 commands, 7 nouns). `fme` — Feature Management & Experimentation (15 commands, 1 noun; APIs not yet public). These ship in the binary but are hidden from `list module` / `list noun` unless the active profile is on a `harness.io` account.
 
 Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness <verb> <noun> --help` for full flag details on any command.
 
@@ -37,13 +36,12 @@ Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness 
 - [IaCM (Infrastructure as Code & Ansible)](#iacm-infrastructure-as-code--ansible)
 - [Artifact Registry (HAR)](#artifact-registry-har)
 - [Code (Harness Code)](#code-harness-code)
+- [Resilience Testing (RT)](#resilience-testing-rt)
 - [GitOps](#gitops)
 - [Harness Worker Agents](#harness-worker-agents)
 - [Governance](#governance)
 - [Audit](#audit)
-- [FME (internal)](#fme-internal)
 - [Interactive TUI (`--ui`)](#interactive-tui---ui)
-- [What's new](#whats-new)
 - [Cheat sheet for AI agents](#cheat-sheet-for-ai-agents)
 
 ---
@@ -54,7 +52,7 @@ These apply to every command and are not repeated in each module.
 
 - **`<id>`** — the resource identifier (e.g. pipeline ID, project ID, secret ID).
 - **Compound IDs** — code, pipeline-execution, PR-comment, and GitOps resources use `<parent>/<child>` forms (e.g. `<repo>/<pr_number>`, `<pipeline>/<execution_id>`, `<agent>/<app>`, `<repo>/<pr_number>/<comment_id>`). The CLI accepts the same form everywhere a parent is required.
-- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `get pr:insight`, `get pipeline:summary`, `list kg:type`, `execute execution:abort`).
+- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `execute pr:label`, `get pr:insight`, `get pipeline:summary`, `execute loadtest:sync`, `list kg:type`, `execute execution:abort`).
 - **`--set` / `--del`** — `create` and `update` commands accept `--set key=value` (repeatable) and, on update, `--del key` to clear a field. Nested paths use dots: `--set variables.region=us-east-1`.
 - **YAML I/O (`-f`)** — `create` and `update` on most resources accept `-f file.yaml` (or `-f -` for stdin) to send the body from a file instead of using `--set`. `get` prints YAML by default; add `--yaml` to force YAML on commands where another format is the default.
 - **Output format** — `--format table|text|csv|tsv|json|yaml` (plus `jsonl`/`markdown` where supported). Defaults: `table` for `list`, `text` for `get`/other verbs. `--json` / `--yaml` are shorthands. Pick the right shape:
@@ -94,7 +92,7 @@ Source: [`pkg/spec/core.spec.yaml`](pkg/spec/core.spec.yaml).
 | `harness version`                | Print the Harness CLI version.                                                  |
 | `harness install cli`            | Install or upgrade the `harness` binary **and** any installed modules in one shot (`--version`, `--install-dir`, `--force`, `--check`, `--core-only`). Errors if `--install-dir` does not match the current executable path. |
 | `harness install module <name>`  | Install or upgrade a single CLI module binary (e.g. `har`).                     |
-| `harness install plugin <name>`  | Install or upgrade an external plugin binary (alias for module install).        |
+| `harness install plugin <ref>`   | Install or upgrade a plugin. `<ref>` may be a plugin name (`har`), `owner/repo` (GitHub latest release), `owner/repo/prefix` (prefixed tags), a tarball URL, a local tarball/binary, or `all` to upgrade every installed registry plugin. `--version`, `--force`, `--check`, `--github-token`. |
 
 ### Discovery
 
@@ -454,7 +452,7 @@ Source: [`pkg/spec/har.spec.yaml`](pkg/spec/har.spec.yaml). Ships as a separate 
 
 Source: [`pkg/spec/code.spec.yaml`](pkg/spec/code.spec.yaml).
 
-Built-in git hosting. Repositories are top-level. PRs, branches, commits, and tags live inside a repo. Compound IDs use `<repo>/<pr_number>`, `<repo>/<branch>`, `<repo>/<sha>`, `<repo>/<pr_number>/<reviewer_id>`, and `<repo>/<pr_number>/<comment_id>` where noted below.
+Built-in git hosting. Repositories are top-level. PRs, branches, commits, tags, and labels live inside a repo. Compound IDs use `<repo>/<pr_number>`, `<repo>/<branch>`, `<repo>/<sha>`, `<repo>/<key>` (labels), `<repo>/<pr_number>/<reviewer_id>`, and `<repo>/<pr_number>/<comment_id>` where noted below.
 
 ### Repositories
 
@@ -478,6 +476,9 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, and ta
 | `harness update pr <repo>/<pr_number>`           | Update a pull request (`--set title=… description=… is_draft=…`, etc.).                                                     |
 | `harness execute pr:merge <repo>/<pr_number>`    | Merge a pull request (`--method merge\|squash\|rebase\|fast-forward`, `--delete-branch`, `--dry-run`).                      |
 | `harness execute pr:close <repo>/<pr_number>`    | Close a pull request without merging.                                                                                       |
+| `harness execute pr:reopen <repo>/<pr_number>`   | Reopen a closed pull request.                                                                                               |
+| `harness execute pr:ready <repo>/<pr_number>`    | Mark a draft pull request as ready for review.                                                                              |
+| `harness execute pr:edit <repo>/<pr_number>`     | Edit a pull request's title and/or description (`--title`, `--description`).                                                |
 | `harness execute pr:review <repo>/<pr_number>`   | Submit a review decision (`--decision approve\|changereq`).                                                                 |
 
 ### Review insights (Harness Code AI review)
@@ -499,6 +500,18 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, and ta
 | `harness create pr_reviewer <repo>/<pr_number>`                  | Add a reviewer (`--reviewer <email\|uid\|id>` — resolved automatically).            |
 | `harness delete pr_reviewer <repo>/<pr_number>/<reviewer_id>`    | Remove a reviewer from a pull request.                                               |
 | `harness list pr_codeowner <repo>/<pr_number>`                   | List codeowners evaluated on a pull request (pattern, owner, decision).              |
+
+### Labels
+
+| Command                                                          | One-line description                                                                 |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `harness list repo_label <repo>`                                 | List labels defined on a repository (`--search`).                                    |
+| `harness create repo_label <repo>`                               | Define a repo-level label (`--key` required; `--color`, `--type static\|dynamic`, `--description`). |
+| `harness update repo_label <repo>/<key>`                         | Update a repo-level label (`--new-key`, `--color`, `--type`, `--description`).       |
+| `harness delete repo_label <repo>/<key>`                         | Delete a repo-level label.                                                           |
+| `harness list pr_label <repo>/<pr_number>`                       | List labels assignable to a pull request (`--assignable`, `--search`).               |
+| `harness execute pr:label <repo>/<pr_number>`                    | Assign a label to a pull request (`--label <label_id>`).                             |
+| `harness execute pr:unlabel <repo>/<pr_number>`                  | Remove a label from a pull request (`--label <label_id>`).                           |
 
 ### Branches, Commits & Tags
 
@@ -529,6 +542,85 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, and ta
 
 ---
 
+## Resilience Testing (RT)
+
+Source: [`pkg/spec/rt.spec.yaml`](pkg/spec/rt.spec.yaml).
+
+Resilience Testing is how Harness verifies how a service holds up under stress. Load testing is the feature area available today: run JMeter, Locust, and k6 tests against your services. `rt` is the module; `loadtest` is the noun you type.
+
+A **loadtest** is a reusable definition (tool, script, infrastructure, environment, tunables). Creating one does not run anything. `create loadtest <id> -f test.yaml` is the usual path — every tool type requires a `toolConfig` block that `--set` cannot express. Export with `get loadtest <id> --yaml -o test.yaml` and apply edits with `update loadtest <id> -f test.yaml`.
+
+### Load tests
+
+| Command | One-line description |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `harness list loadtest` | List RT load tests (`--search`, `--tool JMeter\|Locust\|K6`, `--status`, `--environment`, `--tag`). |
+| `harness get loadtest <id>` | Get an RT load test definition (`--yaml` for a body you can edit and send back with `update -f`). |
+| `harness create loadtest <id>` | Create an RT load test from a YAML body (`-f test.yaml` required for `toolConfig`). |
+| `harness create loadtest:from_json <id>` | Create an RT load test from a declarative endpoint spec (`-f request.json`; spec under `jsonSpec`). |
+| `harness create loadtest:from_template <id>` | Instantiate an RT load test from a template (`--template`; REFERENCE vs LOCAL copy). |
+| `harness update loadtest <id>` | Update an RT load test from YAML (`-f test.yaml`). |
+| `harness update loadtest:json_spec <id>` | Update the JSON endpoint spec on a JSON-backed RT load test (`-f request.json`). |
+| `harness delete loadtest <id>` | Delete an RT load test. |
+| `harness list loadtest:variables <id>` | List variables and runtime inputs the test accepts (override these with `--set` on execute). |
+| `harness execute loadtest:sync <id>` | Re-pull a REFERENCE (template-backed) test after its template changes. |
+| `harness execute loadtest <id>` | Start a run (`--set targetUsers=50` for this run only; `--follow` streams until terminal). |
+
+### Runs
+
+| Command | One-line description |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `harness list loadtest_run` | List runs (`list loadtest_run` across the project, or `list loadtest_run <loadtest-id>` for one test; `--status`, `--search`). |
+| `harness get loadtest_run <run-id>` | Get a run (`--follow` to stay attached while it is live). |
+| `harness update loadtest_run <run-id>` | Retarget a live run (`--set target_users=200`). |
+| `harness execute loadtest_run:stop <run-id>` | Stop a live run early. |
+| `harness execute loadtest_run:rerun <run-id>` | Start a fresh run of the same load test with the same shape. |
+| `harness get loadtest_run:summary <run-id>` | Headline result numbers for a run. |
+| `harness list loadtest_run:metrics <run-id>` | Time-series metrics for a run. |
+| `harness list loadtest_run:graph <run-id>` | Render-ready chart series for a run. |
+| `harness list loadtest_run:requests <run-id>` | Sampled individual requests from a run. |
+| `harness list loadtest_run:endpoints <run-id>` | Per-endpoint breakdown for a run. |
+
+### Scripts
+
+| Command | One-line description |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `harness get loadtest_script <loadtest-id>` | Show the script currently attached to a load test. |
+| `harness update loadtest_script <loadtest-id>` | Upload a new script (`-f test.jmx` or stdin; optional `--description` on the revision). |
+| `harness list loadtest_script:revisions <loadtest-id>` | List script revisions. |
+| `harness get loadtest_script:revision <loadtest-id>` | Get one script revision (`--revision`). |
+
+### Templates
+
+Templates live in hubs. `list loadtest_template` spans every hub unless you pass `--hub`. Other template commands target one hub — pass `--hub` when the template is not in the default (unhubbed) one. Revisions use `<template-id>/<rev>`.
+
+| Command | One-line description |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `harness list loadtest_template` | List RT load test templates (`--hub` to narrow). |
+| `harness get loadtest_template <id>` | Get a template. |
+| `harness create loadtest_template <id>` | Create a template (`-f`). |
+| `harness update loadtest_template <id>` | Update a template (`-f`). |
+| `harness delete loadtest_template <id>` | Delete a template. |
+| `harness list loadtest_template:variables <id>` | List variables a template exposes. |
+| `harness get loadtest_template:yaml <id>` | Export a template as YAML. |
+| `harness list loadtest_template_revision <id>` | List revisions of a template. |
+| `harness create loadtest_template_revision <id>/<rev>` | Add a template revision. |
+| `harness get loadtest_template_revision <id>/<rev>` | Get a template revision. |
+| `harness delete loadtest_template_revision <id>/<rev>` | Delete a template revision. |
+
+### Composite tests & usage
+
+A **composite_loadtest** runs RT load tests and chaos probes together as stages. Identifiers must not contain hyphens — use underscores. **loadtest_usage** is account-wide and ignores `--org` / `--project`.
+
+| Command | One-line description |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `harness list composite_loadtest` | List composite RT load tests (`--search`). |
+| `harness create composite_loadtest <id>` | Create a composite test (`--loadtest` and `--probe` required; `--probe-infra`, `--probe-duration`). |
+| `harness list loadtest_usage` | Break account load-testing usage down by service (`--from`, `--to`; e.g. `30d`). |
+| `harness get loadtest_usage` | Show total account load-testing usage (`--from`, `--to`). |
+| `harness get loadtest_usage:report` | Export the account usage report (`--from`, `--to`, `--format csv`). |
+
+---
 
 ## GitOps
 
@@ -588,39 +680,7 @@ Argo CD–backed GitOps: agents (control plane in your cluster), applications, d
 | `harness update gitops_application_set <agent/uuid>` | Update an ApplicationSet (`-f appset.yaml`; `--upsert`, `--dry-run`). |
 | `harness delete gitops_application_set <agent/uuid>` | Delete an ApplicationSet. |
 
-## FME (internal)
-
-Source: [`pkg/spec/fme.spec.yaml`](pkg/spec/fme.spec.yaml). **Harness-internal** (`harness_internal: true`) — gated to `harness.io` profiles; APIs are not yet public.
-
-Manage Harness feature flags and their environment-specific targeting definitions. The `feature_flag` noun aliases to `feature_flags` and `ff` — every command below can be written with any of the three forms (e.g. `harness list ff`).
-
-### Feature Flags
-
-| Command                                                        | One-line description                                                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `harness list feature_flag`                                    | List feature flags in the current project (`--search <partial>`, `--status ACTIVE\|ARCHIVED`).                    |
-| `harness get feature_flag <name>`                              | Get a feature flag's details.                                                                                     |
-| `harness create feature_flag <name>`                           | Create a feature flag (`--traffic-type user\|account` required; `--set key=value` for extra fields).              |
-| `harness update feature_flag <name>`                           | Update a feature flag (`--set key=value`, `--del key`). Uses get-then-patch semantics.                            |
-| `harness delete feature_flag <name>`                           | Delete a feature flag (must have no active definitions; interactive confirm).                                     |
-| `harness execute feature_flag:archive <name>`                  | Archive a feature flag; cascades to all definitions (`--comment` for audit trail).                                |
-| `harness execute feature_flag:unarchive <name>`                | Unarchive a previously archived feature flag (`--comment` for audit trail).                                       |
-
-### Flag Definitions (per environment)
-
-| Command                                                                     | One-line description                                                                                                        |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `harness list feature_flag:definition <flag-name>`                          | List a flag's definitions across every environment.                                                                         |
-| `harness get feature_flag:definition <flag-name> --env <env-id>`            | Get a flag's targeting definition in a specific environment.                                                                |
-| `harness create feature_flag:definition <flag-name> --env <env-id> -f def.json` | Create a definition for a flag in an environment from a JSON body.                                                       |
-| `harness update feature_flag:definition <flag-name> --env <env-id>`         | Update a flag definition (`--set trafficAllocation=80`, `--del key`; get-then-patch semantics).                             |
-| `harness delete feature_flag:definition <flag-name> --env <env-id>`         | Delete a flag definition from an environment (interactive confirm).                                                         |
-| `harness execute feature_flag:kill <flag-name> --env <env-id>`              | Kill a flag in an environment — routes all traffic to `defaultTreatment` (`--comment` for audit trail).                     |
-| `harness execute feature_flag:restore <flag-name> --env <env-id>`           | Restore a killed flag definition (`--comment` for audit trail).                                                             |
-| `harness execute feature_flag:reallocate <flag-name> --env <env-id>`        | Re-hash traffic distribution for a flag definition (`--comment` for audit trail).                                           |
-
 ---
-
 ## Harness Worker Agents
 
 Source: [`pkg/spec/platform.spec.yaml`](pkg/spec/platform.spec.yaml) — noun `agent`.
@@ -703,9 +763,9 @@ Three flavors:
 | `cd`         | `list service`, `list environment`, `list infrastructure`, `list service_override`                                                                                                                                                             |
 | `iacm`       | `list workspace`, `list host`, `list inventory`, `list playbook`, `list registry_module`, `list provider`                                                                                                                                      |
 | `har`        | `list registry`, `list artifact`, `list artifact_version`, `list artifact_file`                                                                                                                                                                |
-| `code`       | `list repository`, `list pr`, `list pr:mine`, `list pr:review_pending`, `list branch`, `list commit`, `list pr_commit`, `list tag`, `list pr_activity`, `list pr_comment`, `list pr_check`, `list commit_check`, `list pr_reviewer`, `list pr_codeowner`, `list pr_suggested_reviewer`, `list pr_suggested_label`, `list pr_success_criterion`, `list code_principal` |
+| `code`       | `list repository`, `list pr`, `list pr:mine`, `list pr:review_pending`, `list branch`, `list commit`, `list pr_commit`, `list tag`, `list pr_activity`, `list pr_comment`, `list pr_check`, `list commit_check`, `list pr_reviewer`, `list pr_codeowner`, `list pr_label`, `list repo_label`, `list pr_suggested_reviewer`, `list pr_suggested_label`, `list pr_success_criterion`, `list code_principal` |
+| `rt`         | `list loadtest`, `list loadtest:variables`, `list loadtest_run`, `list loadtest_run:metrics`, `list loadtest_run:graph`, `list loadtest_run:requests`, `list loadtest_run:endpoints`, `list loadtest_script:revisions`, `list loadtest_template`, `list loadtest_template:variables`, `list loadtest_template_revision`, `list composite_loadtest`, `list loadtest_usage` |
 | `gitops`      | `list gitops_agent`, `list gitops_application`, `list gitops_cluster`, `list gitops_repository`, `list gitops_application_set` |
-| `fme`        | `list feature_flag`, `list feature_flag:definition`                                                                                                                                                                                            |
 | `governance` | `list policy`, `list policy_set`, `list policy_evaluation`                                                                                                                                                                                     |
 | `audit`      | `list audit_event`                                                                                                                                                                                                                             |
 
@@ -725,43 +785,6 @@ Three flavors:
 - When a new noun is added to a spec with a paged list endpoint, `--ui` is wired automatically — no extra spec changes needed.
 
 ---
-
-## What's new
-
-Tracking commands added, renamed, or clarified since the previous wiki snapshot (2026-07-29 → 2026-08-21). Verify with `harness list noun --matrix`.
-
-**Major expansion: `code` — Harness Code (29 → 41 commands, 17 nouns).**
-
-- **Cross-repo PR queues:** `list pr:review_pending` — every PR awaiting your review, across all repos (companion to `list pr:mine`).
-- **Review workflow:** `execute pr:review` — submit approve or change-request decisions from the terminal.
-- **Review insights (AI):** `get pr:insight`, `get pr:review_group`, `list pr_suggested_reviewer`, `list pr_suggested_label`, `list pr_success_criterion`.
-- **Reviewers & codeowners:** `list/create/delete pr_reviewer`, `list pr_codeowner`, `list code_principal` (with automatic email/UID → ID resolution on `--author` and `--reviewer`).
-- **Richer PR output:** `get pr` now uses a workflow formatter for richer terminal display.
-- **Correct compound IDs:** parent-scoped lists use `<repo>/<pr_number>` (not `--pr` flags) for `pr_activity`, `pr_comment`, `pr_check`, `pr_commit`, and related commands.
-
-**New in `core` (19 → 22 commands):**
-
-- **SSO consolidated:** browser login is now `harness auth login --sso` (replaces the old standalone `auth loginsso` command). Added `auth sso_status` and `debug sso-log`.
-- **Plugin management:** `install plugin`, `list plugin`, `get plugin` for external module binaries.
-
-**New in `har` (40 → 47 commands):**
-
-- `harness push artifact:ruby` — Ruby gem push.
-- `harness delete artifact:bulk` — bulk artifact deletion in a registry.
-- Package-manager install helpers: `execute artifact:npm_install`, `npm_ci`, `pip_install`, `mvn_install`, `dotnet_restore`.
-
-**Still current from prior snapshots:**
-
-- **`gitops` module** — full Argo CD GitOps surface (27 commands).
-- **`pipeline`** — execution retry/retry_history, template CRUD, live log viewer (`get execution_log --ui`).
-- **`platform`** — Harness Worker Agents.
-- **`fme` / `kg` / `aievals`** — Harness-internal modules (gated to `harness.io` profiles).
-
-**Coming next:**
-
-- `harness create / update / delete workspace` (IaCM Terraform).
-- Native MCP server (`harness mcp serve`).
-- Windows native binary and MSI installer.
 
 ## Cheat sheet for AI agents
 
