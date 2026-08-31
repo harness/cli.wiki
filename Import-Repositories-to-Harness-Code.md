@@ -4,22 +4,36 @@ This guide explains how developers and customers use the **Harness CLI** to migr
 
 ---
 
+## Setup commands
+
+```sh
+harness install cli
+harness install plugin migrate
+harness auth login
+harness auth setscope --org <org> --project <project>
+harness get module migrate
+```
+
+---
+
 ## Table of contents
 
-1. [What gets migrated](#what-gets-migrated)
-2. [Supported source providers](#supported-source-providers)
-3. [Prerequisites](#prerequisites)
-4. [Install the CLI and migrate plugin](#install-the-cli-and-migrate-plugin)
-5. [Migration overview](#migration-overview)
-6. [Step 1 — Authenticate to Harness (import only)](#step-1--authenticate-to-harness-import-only)
-7. [Step 2 — Export from your SCM](#step-2--export-from-your-scm)
-8. [Step 3 — Map user emails (optional)](#step-3--map-user-emails-optional)
-9. [Step 4 — Import into Harness Code](#step-4--import-into-harness-code)
-10. [Step 5 — Verify the migration](#step-5--verify-the-migration)
-11. [Provider-specific reference](#provider-specific-reference)
-12. [Advanced scenarios](#advanced-scenarios)
-13. [Command quick reference](#command-quick-reference)
-14. [Troubleshooting](#troubleshooting)
+1. [Setup commands](#setup-commands)
+2. [What gets migrated](#what-gets-migrated)
+3. [Supported source providers](#supported-source-providers)
+4. [Prerequisites](#prerequisites)
+5. [Install the CLI and migrate plugin](#install-the-cli-and-migrate-plugin)
+6. [Migration overview](#migration-overview)
+7. [Selective export/import flags](#selective-exportimport-flags)
+8. [Step 1 — Authenticate to Harness (import only)](#step-1--authenticate-to-harness-import-only)
+9. [Step 2 — Export from your SCM](#step-2--export-from-your-scm)
+10. [Step 3 — Map user emails (optional)](#step-3--map-user-emails-optional)
+11. [Step 4 — Import into Harness Code](#step-4--import-into-harness-code)
+12. [Step 5 — Verify the migration](#step-5--verify-the-migration)
+13. [Provider-specific reference](#provider-specific-reference)
+14. [Advanced scenarios](#advanced-scenarios)
+15. [Command quick reference](#command-quick-reference)
+16. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -146,6 +160,24 @@ Migration is deliberately **two phases** separated by a bundle on disk:
 - Org-scale exports can run for hours; checkpoints and `--resume` let you recover from interruptions.
 - The bundle can be inspected, backed up, or edited (e.g. user email mapping) before anything is created in Harness.
 - Export can run on a machine with SCM access but no Harness credentials (e.g. inside your corporate network or on the SCM server itself).
+
+---
+
+## Selective export/import flags
+
+Before migrating in bulk, decide how much metadata you actually need. Source SCM API rate limits are hit often on org/group-scale exports, so for larger repositories it is usually better to migrate **one repository at a time** with `--repo`, and skip metadata you don't need.
+
+| Flag | Effect |
+|------|--------|
+| `--no-pr` | Skip pull requests and PR comments |
+| `--no-pr-metadata` | Skip PR comments and reviewers (keep PR shells) |
+| `--no-comment` | Skip PR comments |
+| `--no-label` | Skip labels |
+| `--no-webhook` | Skip webhooks |
+| `--no-rule` | Skip branch protection rules |
+| `--no-lfs` | Skip LFS objects |
+
+These flags work on both export (`<provider>:scm_bundle`) and import (`scm_bundle:repository`) commands.
 
 ---
 
@@ -488,16 +520,14 @@ harness list pr_label <repo_id>/<pr_number>
 
 ### Token permissions by provider
 
-| Provider | Token type | Minimum permissions / scopes |
+| Provider | Token type | What you need, and for what |
 |----------|------------|--------------------------------|
-| **GitHub** | Classic PAT | `repo`, `read:org` |
-| **GitHub Enterprise** | Same as above | Admin/write on repos recommended for full metadata export |
-| **GitLab** | PAT | `read_api`, `read_repository` |
+| **GitHub** | Classic PAT | `repo` scope for the git data and pull requests. The [GitHub REST API docs](https://docs.github.com/en/rest/branches/branch-protection) require the repo's **Admin** role specifically to read branch protection rules, and [repo webhooks](https://docs.github.com/en/rest/webhooks/repos) require **Admin** role as well. Without Admin, skip both with `--no-rule --no-webhook`. |
+| **GitHub Enterprise** | Same as above | Same requirements as GitHub. |
+| **GitLab** | PAT | `read_api` + `read_repository` for the git data and merge requests. Reading [protected branches](https://docs.gitlab.com/api/protected_branches/) and [webhooks](https://docs.gitlab.com/api/webhooks/) requires the **Maintainer** role on the group/project. Without it, skip both with `--no-rule --no-webhook`. |
 | **Bitbucket Cloud** | App password / PAT | Repository **Read** |
 | **Bitbucket Server** | HTTP access token | Repository **Read** on target project |
-| **Harness** (import) | PAT or SAT | Permission to create Code repositories in target org/project |
-
-For GitHub, admin/write access on repositories helps export webhooks, branch rules, and full PR metadata.
+| **Harness** (import) | PAT or SAT | `repo_create` — create the repository. `repo_push` — import pull requests. `repo_edit` — import webhooks, branch rules, and labels; skip these with `--no-webhook --no-rule --no-label` if your token doesn't have it. `repo_delete` — optional, lets the CLI clean up a partially-created repo automatically if the import fails partway, so a retry doesn't hit a "repo already exists" error. |
 
 ### Host URL flags
 
@@ -525,6 +555,8 @@ harness migrate scm_bundle:repository \
 
 This skips git push operations and imports only pull requests, comments, and related metadata. The CLI calculates PR number offsets to avoid conflicts with existing PRs.
 
+**Example:** if the source GitHub repo has PRs #1–100, and the target Harness Code repo (same repo, migrated earlier) already has PRs #1–50, the CLI offsets the incoming PRs by 50 before importing. GitHub PR #1 becomes Harness Code PR #51, and GitHub PR #100 becomes Harness Code PR #150. Any new PR created afterward in Harness Code continues from #151.
+
 Requirements:
 
 - Target repository must already exist in Harness Code
@@ -532,31 +564,16 @@ Requirements:
 
 ### Export without PR metadata (git only)
 
-Useful for a first pass or when PR export is slow:
-
+Useful for a first pass or when PR export is slow.
 ```sh
 harness migrate github_organization:scm_bundle \
   --from <org> \
-  --no-pr \
+  --no-pr --no-webhook --no-rule --no-label \
   --github-token <token> \
   --github-user <username>
 ```
 
 Then run a second export with `--no-git` on import, or export PRs separately.
-
-### Selective export/import flags
-
-| Flag | Effect |
-|------|--------|
-| `--no-pr` | Skip pull requests |
-| `--no-pr-metadata` | Skip PR comments and reviewers (keep PR shells) |
-| `--no-comment` | Skip PR comments |
-| `--no-label` | Skip labels |
-| `--no-webhook` | Skip webhooks |
-| `--no-rule` | Skip branch protection rules |
-| `--no-lfs` | Skip LFS objects |
-
-These flags work on both export (`<provider>:scm_bundle`) and import (`scm_bundle:repository`) commands.
 
 ### Run export near the SCM server
 
@@ -642,16 +659,6 @@ harness list branch <repo_id>
 harness list repo_label <repo_id>
 ```
 
-### Setup commands
-
-```sh
-harness install cli
-harness install plugin migrate
-harness auth login
-harness auth setscope --org <org> --project <project>
-harness get module migrate
-```
-
 ---
 
 ## Troubleshooting
@@ -680,6 +687,8 @@ harness migrate scm_bundle:repository --from ./harness
 harness migrate scm_bundle:repository --from ./harness --skip-users
 ```
 
+These options are not mutually exclusive — you can pair them. Provide a `users.json` mapping for the users you can match (e.g. from a HR/IT export), and add `--skip-users` on top so any user *not* covered by that mapping (for example, someone who has since left the org and no longer has a Harness account) doesn't block the import.
+
 ### Export interrupted mid-run
 
 Re-run with `--resume` and the same `--to` folder:
@@ -706,7 +715,7 @@ harness migrate scm_bundle:repository --from ./harness --file-size-limit 1000000
 
 ### LFS objects missing
 
-Ensure `git-lfs` is installed on both export and import hosts. Do not pass `--no-lfs` unless you intentionally skip LFS.
+`git` and [`git-lfs`](https://git-lfs.com/) need to be installed on the machine running the CLI to migrate LFS objects. If `git-lfs` isn't found, it's automatically skipped. You can also skip it explicitly with `--no-lfs`.
 
 ### Wrong org/project after import
 
