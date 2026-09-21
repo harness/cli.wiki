@@ -9,7 +9,7 @@
   spec-source: https://github.com/harness/cli/tree/main/pkg/spec
 -->
 
-# Harness CLI — Command Reference
+# Harness CLI — Command Reference for Agents and Humans
 
 > Complete list of every command supported by the Harness CLI, grouped by module.
 > **350 commands across 114 nouns × 12 public modules**.
