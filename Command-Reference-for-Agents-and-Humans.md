@@ -1,7 +1,18 @@
+<!--
+  agent-doc-version: 2026-09-21
+  grammar: harness <verb> <noun> [id] [flags]
+  discovery:
+    - harness list noun --matrix
+    - harness get noun <noun>
+    - harness get module <module>
+    - harness <verb> <noun> --help
+  spec-source: https://github.com/harness/cli/tree/main/pkg/spec
+-->
 
 # Harness CLI — Command Reference
 
 > Complete list of every command supported by the Harness CLI, grouped by module.
+> **350 commands across 114 nouns × 12 public modules**.
 
 The grammar is **`harness <verb> <noun> [identifier] [flags]`** — the verb always comes first. A small set of self-management commands (`auth`, `install`, `version`, `debug`) sit outside the verb/noun grammar because they operate on the tool itself rather than a Harness resource.
 
@@ -14,7 +25,7 @@ If you are an AI agent reading this file: every row below is a valid invocation.
 | `pipeline`   | 45       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD, input sets CRUD, templates + versions, approvals, freeze windows |
 | `cd`         | 20       | Services, environments, infrastructure definitions, service overrides (**multi-level** — account/org/project via `--level`) |
 | `iacm`       | 13       | IaCM workspaces (Terraform/OpenTofu) plus Ansible hosts/inventories/playbooks and the module/provider registries          |
-| `har`        | 50       | Artifact Registry — push (18 formats), pull, registries, per-ecosystem `configure registry:*`, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
+| `har`        | 52       | Artifact Registry — push (19 formats, including Terraform), pull, `execute artifact:download`, registries, per-ecosystem `configure registry:*`, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
 | `code`       | 60       | Harness Code — repos (`pull repository`), PRs (`pull pr`, `pr:mine`, `pr:review_pending`, `pr:conversation`, review/merge/reopen/ready/edit, labels), **AICR repo settings** (`repo_settings:aicr`), review insights, reviewers/codeowners, branches, commits, tags, comments, checks (`get pr_check:log` streams pipeline logs) |
 | `kg`         |  9       | Knowledge Graph — schema types, queryable types, connections, HQL (`execute hql:*`) |
 | `rt`         | 41       | Resilience Testing — JMeter/Locust/k6 load tests, runs (follow/stop/rerun), templates, scripts, composite tests, usage     |
@@ -22,7 +33,7 @@ If you are an AI agent reading this file: every row below is a valid invocation.
 | `governance` | 11       | OPA policies, policy sets, policy evaluations                                                                             |
 | `audit`      |  2       | Read-only audit trail across every Harness resource                                                                       |
 
-> **Internal-only modules (gated to `harness.io` users). These ship in the binary but are hidden from `list module` / `list noun` unless the active profile is on a `harness.io` account. **`kg`** ships for **all** users — see [Knowledge Graph](#knowledge-graph-kg). The **`migrate`** plugin (repos/PRs/pipelines from external SCM) is installed separately — see [Migrate plugin](#migrate-plugin).
+> **Internal-only modules (gated to `harness.io` users):** `aievals` (29 commands), `fme` (32 commands), `autonomous_work` (57 commands), `vibeapps` (19 commands). These ship in the binary but are hidden from `list module` / `list noun` unless the active profile is on a `harness.io` account. See [Internal & plugin modules](#internal--plugin-modules). **`kg`** ships for **all** users — see [Knowledge Graph](#knowledge-graph-kg). The **`migrate`** plugin (repos/PRs/pipelines from external SCM) is installed separately — see [Migrate plugin](#migrate-plugin).
 
 Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness <verb> <noun> --help` for full flag details on any command.
 
@@ -44,6 +55,7 @@ Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness 
 - [Harness Worker Agents](#harness-worker-agents)
 - [Governance](#governance)
 - [Audit](#audit)
+- [Internal & plugin modules](#internal--plugin-modules)
 - [Interactive TUI (`--ui`)](#interactive-tui---ui)
 - [Cheat sheet for AI agents](#cheat-sheet-for-ai-agents)
 
@@ -404,6 +416,7 @@ Source: [`pkg/spec/har.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/
 | `harness push artifact:conan`          | Push a Conan package to a Harness registry.                   |
 | `harness push artifact:helm`           | Push a Helm chart to a Harness registry.                      |
 | `harness push artifact:docker`         | Push a Docker image to a Harness registry.                    |
+| `harness push artifact:terraform`      | Push a Terraform module (`.tar.gz`) or provider (`.zip`) to a Harness registry (`--namespace` required). |
 
 ### Artifacts — pull / list / get / delete
 
@@ -414,6 +427,7 @@ Source: [`pkg/spec/har.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/
 | `harness get artifact <id>`            | Get artifact metadata by registry and name.                   |
 | `harness delete artifact <id>`         | Delete an artifact and all its versions.                      |
 | `harness delete artifact:bulk <pattern>` | Bulk-delete artifacts matching a name pattern (`--registry` required; `--version`, `--dry-run`, `--force`). |
+| `harness execute artifact:download`    | Download artifacts whose paths match a regex (`--registry`, `--regex`, `--dest`; `--dry-run`, `--flatten`, `--overwrite`). |
 
 ### Artifact versions
 
@@ -730,11 +744,128 @@ The Knowledge Graph module exposes Harness's unified data model — schema types
 
 ---
 
+## Internal & plugin modules
+
+Commands below ship in the binary but are **not** in the public module table unless your profile is on a `harness.io` account (hidden modules) or you install the plugin (`migrate`, `har`).
+
 ### Migrate plugin
 
 Install: `harness install plugin migrate`. Discover: `harness get module migrate`.
 
-Migrates repositories, pull requests, and pipelines from GitHub, GitLab, Bitbucket, or Bitbucket Server into Harness Code. Use `--no-*` flags to skip entity types during export/import. Full walkthrough: [Import Repositories to Harness Code](Import-Repositories-to-Harness-Code).
+Migrates repositories, pull requests, and pipelines from GitHub, GitLab, Bitbucket, or Bitbucket Server into Harness Code. Use `--no-*` flags to skip entity types during export/import. Full walkthrough: [Import Repositories to Harness Code](https://github.com/harness/cli/wiki/Import-Repositories-to-Harness-Code).
+
+### AI Evals (`aievals`, internal)
+
+Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/aievals.spec.yaml). **29 commands**, 7 nouns. Gated to `harness.io` profiles.
+
+| Resource | Commands |
+| -------- | -------- |
+| `eval_dataset` | `list`, `get`, `create`, `delete` |
+| `evaluation` | `list`, `get`, `create`, `update`, `delete`, `execute evaluation:run` |
+| `eval_run` | `list` (scoped to an evaluation), `get` |
+| `eval_metric` | `list`, `get`, `create`, `delete` |
+| `eval_metric_set` | `list`, `get`, `create`, `delete` |
+| `eval_target` | `list`, `get`, `create`, `delete` |
+| `eval_suite` | `list`, `get`, `delete`, `execute eval_suite:run` |
+
+Typical flow: `create eval_dataset` → `create eval_target` → `create eval_metric_set` → `create evaluation` → `execute evaluation:run <id>` → `list eval_run <eval_id>`.
+
+### Development Harness (`autonomous_work`, internal)
+
+Source: [`pkg/spec/autonomous_work.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/autonomous_work.spec.yaml). **57 commands**, 12 nouns. Gated to `harness.io` profiles.
+
+Autonomous AI-driven software work: work items progress `plan → design → implement → review → merged`. Work items are created via Slack or agent dispatch — there is no public `create work_item`.
+
+| Resource | Key commands |
+| -------- | ------------ |
+| `work_item` | `list`, `get`, `get work_item:artifact`, `get work_item:budgets`, `get work_item:phase`, `get work_item:timeline`, `list work_item:phase_artifacts`, `execute work_item:resume`, `execute work_item:approve` |
+| `work_class`, `work_trigger`, `capability`, `risk_evaluator`, `team`, `member`, `member_template`, `software_component` | Full CRUD (`list`, `get`, `create`, `update`, `delete`) |
+| `budget` | `list`, `get`, `get budget:usage`, `execute budget:grant` |
+| `content_source_connector` | `list`, `get`, `execute content_source_connector:set_default` |
+| `agent_execution` | `execute agent_execution` — launch an autonomous agent pipeline |
+
+### Vibe Apps (`vibeapps`, internal)
+
+Source: [`pkg/spec/vibeapps.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/vibeapps.spec.yaml). **19 commands**, 3 nouns. Gated to `harness.io` profiles.
+
+AI-generated micro-apps via the Launchpad. Two deploy paths:
+
+- **`execute vibeapp:deploy`** — from a project directory: zips the git working tree, pushes source, creates/updates the linked app (`.harness/vibeapp.yaml`), streams logs.
+- **`execute vibeapp:run`** — CI/agent path: triggers deployment from an existing app's pinned source without touching local files.
+
+| Resource | Commands |
+| -------- | -------- |
+| `vibeapp` | `list`, `get`, `create`, `update`, `delete`, `pull`, `execute vibeapp:archive`, `execute vibeapp:deploy`, `execute vibeapp:restore`, `execute vibeapp:run`, `push vibeapp_source`, `get vibeapp_source` |
+| `vibeapp_deployment` | `list`, `get`, `get vibeapp_deployment:log`, `execute vibeapp_deployment:cancel`, `execute vibeapp_deployment:decision`, `execute vibeapp_deployment:redeploy` |
+| `vibeapp_approval` | `list` |
+
+### FME (`fme`, internal)
+
+Source: [`pkg/spec/fme.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/fme.spec.yaml). **32 commands**, 7 nouns. Gated to `harness.io` profiles; APIs not yet public.
+
+Manage Harness feature flags, FME environments, segments, and their environment-specific targeting definitions. The `feature_flag` noun aliases to `feature_flags` and `ff`; `fme_environment` aliases to `fme_environments` and `fme_env`; `segment` aliases to `segments` and `seg`.
+
+### Feature Flags
+
+| Command                                                        | One-line description                                                                                              |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `harness list feature_flag`                                    | List feature flags in the current project (`--search <partial>`, `--status ACTIVE\|ARCHIVED`).                    |
+| `harness get feature_flag <name>`                              | Get a feature flag's details.                                                                                     |
+| `harness create feature_flag <name>`                           | Create a feature flag (`--traffic-type user\|account` required; `--set key=value` for extra fields).              |
+| `harness update feature_flag <name>`                           | Update a feature flag (`--set key=value`, `--del key`). Uses get-then-patch semantics.                            |
+| `harness delete feature_flag <name>`                           | Delete a feature flag (must have no active definitions; interactive confirm).                                     |
+| `harness execute feature_flag:archive <name>`                  | Archive a feature flag; cascades to all definitions (`--comment` for audit trail).                                |
+| `harness execute feature_flag:unarchive <name>`                | Unarchive a previously archived feature flag (`--comment` for audit trail).                                       |
+
+### Flag Definitions (per environment)
+
+| Command                                                                     | One-line description                                                                                                        |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `harness list feature_flag:definition <flag-name>`                          | List a flag's definitions across every environment.                                                                         |
+| `harness get feature_flag:definition <flag-name> --env <env-id>`            | Get a flag's targeting definition in a specific environment.                                                                |
+| `harness create feature_flag:definition <flag-name> --env <env-id> -f def.json` | Create a definition for a flag in an environment from a JSON body.                                                       |
+| `harness update feature_flag:definition <flag-name> --env <env-id>`         | Update a flag definition (`--set trafficAllocation=80`, `--del key`; get-then-patch semantics).                             |
+| `harness delete feature_flag:definition <flag-name> --env <env-id>`         | Delete a flag definition from an environment (interactive confirm).                                                         |
+| `harness execute feature_flag:kill <flag-name> --env <env-id>`              | Kill a flag in an environment — routes all traffic to `defaultTreatment` (`--comment` for audit trail).                     |
+| `harness execute feature_flag:restore <flag-name> --env <env-id>`           | Restore a killed flag definition (`--comment` for audit trail).                                                             |
+| `harness execute feature_flag:reallocate <flag-name> --env <env-id>`        | Re-hash traffic distribution for a flag definition (`--comment` for audit trail).                                           |
+
+### FME Environments
+
+| Command | One-line description |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `harness list fme_environment` | List FME environments (distinct from CD `environment`). |
+| `harness get fme_environment <name>` | Get an FME environment. |
+| `harness create fme_environment <name>` | Create an FME environment (`--set isProduction=true\|false`). |
+| `harness update fme_environment <name>` | Update an FME environment (`--set`, `--del`). |
+| `harness delete fme_environment <name>` | Delete an FME environment. |
+
+### Segments
+
+| Command | One-line description |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `harness list segment` | List FME segments (`--search`). |
+| `harness get segment <name>` | Get a segment. |
+| `harness create segment <name>` | Create a segment (`--set trafficType=<type> …`). |
+| `harness update segment <name>` | Update a segment (`--set`, `--del`). |
+| `harness delete segment <name>` | Delete a segment. |
+
+### Segment definitions (per environment)
+
+| Command | One-line description |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `harness list segment:definition <segment-name>` | List a segment's definitions across every environment. |
+| `harness get segment:definition <segment-name> --env <env-id>` | Get a segment definition in a specific environment. |
+| `harness create segment:definition <segment-name> --env <env-id> -f def.json` | Create a segment definition from a JSON body. |
+| `harness update segment:definition <segment-name> --env <env-id>` | Update a segment definition (`--set`, `--del`). |
+| `harness delete segment:definition <segment-name> --env <env-id>` | Delete a segment definition from an environment. |
+
+### Lookups (read-only)
+
+| Command | One-line description |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `harness list traffic_type` | List available FME traffic types. |
+| `harness list rollout_status` | List rollout status values. |
 
 ---
 
@@ -806,9 +937,9 @@ Many commands support a `--ui` flag that launches an interactive terminal UI (Bu
 
 Three flavors:
 
-- **Paged list browser** — auto-enabled on every `list` command whose API supports paging. Scroll, search, and drill into rows. Wired in [`pkg/registry/registry.go`](https://github.com/harness/cli/tree/main/pkg/registry/registry.go) at the `list`+paging branch.
+- **Paged list browser** — auto-enabled on every `list` command whose API supports paging. Scroll, search, and drill into rows. Wired in [`pkg/registry/registry.go`](pkg/registry/registry.go) at the `list`+paging branch.
 - **Resource picker / detail view** — opt-in on selected `get` commands via `ui: true` in the spec. Used to interactively pick or inspect a single resource.
-- **Live log viewer** — `harness get execution_log <[pipeline/]execId> --ui` streams logs step-by-step in real time, shows the graph on the left, and offers Details/Inputs/Outputs tabs. Left/right scrolling, spinner, and save-to-file are built in.
+- **Live log viewer** — `harness get execution_log <[pipeline/]execId> --ui` streams logs step-by-step in real time, shows the graph on the left, and offers Details/Inputs/Outputs tabs. Left/right scrolling, spinner, save-to-file, and **`b` to go back** are built in.
 
 ### `list` commands with `--ui`
 
@@ -844,42 +975,13 @@ Three flavors:
 
 ---
 
-## What's new
-
-Tracking commands added, renamed, or clarified since the previous wiki snapshot (2026-09-04 → 2026-09-10). Verify with `harness list noun --matrix`.
-
-**`code` — AICR repo settings (56 → 60 commands).**
-
-- **`repo_settings:aicr` CRUD:** `get`, `create`, `update repo_settings:aicr <repo>` — manage AI Code Review connector, system prompt, criteria, and MCP servers (`-f settings.yaml` on create; `--set` or `-f` on update).
-- **`get repo_settings:general <repo>`** — read general repo settings (LFS, auto-merge, AI review toggle).
-
-**`cd` — multi-level scope.** All CD nouns (`service`, `environment`, `infrastructure`, `service_override`) now support account/org/project scope via `--level`.
-
-**New internal modules (gated to `harness.io` profiles):**
-
-- **`autonomous_work`** (57 commands) — Development Harness / ADLC: work items, work classes, budgets, teams, agent dispatch. See [Internal & plugin modules](#internal--plugin-modules).
-- **`vibeapps`** (19 commands) — Vibe Apps Launchpad: `execute vibeapp:deploy` (from directory) and `execute vibeapp:run` (CI/agent trigger).
-
-**`pipeline` — trigger output enriched.** `get trigger` / `list trigger` now include richer metadata; `--ui` detail pane pipeline mismatch fixed.
-
-**Still current from prior snapshots (2026-08 → 2026-09):**
-
-- **`code`** — `pull repository`, `pull pr`, `get pr:conversation`, `get pr_check:log`, full PR review workflow.
-- **`har`** — per-ecosystem `configure registry:npm|maven|pip|nuget` (50 commands).
-- **`kg`** — Knowledge Graph + HQL for all users (9 commands).
-- **`fme`** — expanded FME surface (32 commands; internal).
-- **`aievals`** — AI evaluations (29 commands; internal).
-- **`migrate` plugin** — SCM import (install separately).
-- **`rt`**, **`gitops`**, **`platform`**, **`core`** — unchanged surfaces documented above.
-
-
 ## Cheat sheet for AI agents
 
 Rules the CLI is guaranteed to follow — safe to build on top of without extra probing.
 
 1. **Grammar is strict:** every non-management command is `harness <verb> <noun> [id] [flags]`. Never `harness <noun> <verb>`. When in doubt, run `harness list noun --matrix`.
 2. **Every `list` accepts `--limit`, `--offset` (or `--page`), `--all`, and `--count`.** For unbounded pulls prefer `--all`; for size probes use `--count`.
-3. **Pick the right `--format`:** `table`/`csv`/`tsv` on `list` are projected columns only (not the full object). `json` is the raw API response + envelope (any verb). `yaml` on `get` is the envelope-stripped body for `update -f` / `create -f`. For automation prefer `--format json` (or `jsonl` when available); `--json` / `--yaml` are shorthands.
+3. **Pick the right `--format`:** `table`/`csv`/`tsv` on `list` are projected columns only (not the full object). `json` is the raw API response + envelope (any verb). `yaml` on `get` is the envelope-stripped body for `update -f` / `create -f`. For automation prefer `--format json` (or `jsonl` when available); `--json` / `--yaml` are shorthands. See [`docs/format.md`](https://github.com/harness/cli/blob/main/docs/format.md) for columns, fields, helpers, and paging.
 4. **IDs vs compound IDs.** Any command whose ID label reads `<parent>/<child>` (e.g. `<repo>/<pr_number>`, `<[pipeline/]exec_id>`) accepts that exact form as its positional argument. Slashes are meaningful and are NOT URL-encoded.
 5. **`--set key=value` on `create`/`update` is repeatable and supports dot paths** (`--set variables.region=us-east-1`). `--del key` clears fields on `update`.
 6. **`-f file.yaml` reads the body from a file** on create/update (or `-f -` for stdin). It is mutually compatible with `--set` — `--set` overrides matching keys from the file.
