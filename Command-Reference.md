@@ -1,5 +1,5 @@
 <!--
-  agent-doc-version: 2026-09-21
+  agent-doc-version: 2026-10-22
   grammar: harness <verb> <noun> [id] [flags]
   discovery:
     - harness list noun --matrix
@@ -9,10 +9,9 @@
   spec-source: https://github.com/harness/cli/tree/main/pkg/spec
 -->
 
-# Harness CLI — Command Reference for Agents and Humans
+# Harness CLI — Command Reference
 
 > Complete list of every command supported by the Harness CLI, grouped by module.
-> **350 commands across 114 nouns × 12 public modules**.
 
 The grammar is **`harness <verb> <noun> [identifier] [flags]`** — the verb always comes first. A small set of self-management commands (`auth`, `install`, `version`, `debug`) sit outside the verb/noun grammar because they operate on the tool itself rather than a Harness resource.
 
@@ -22,18 +21,20 @@ If you are an AI agent reading this file: every row below is a valid invocation.
 | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `core`       | 22       | Auth (PAT + browser SSO via `--sso`), install/upgrade (core + plugins from GitHub/tarball/`all`), version, discovery (`list/get module`, `list/get plugin`, `list/get noun`), debug helpers |
 | `platform`   | 48       | Orgs, projects, users, roles, connectors, secrets, settings, delegates, delegate tokens, Harness Worker Agents, entity usage |
-| `pipeline`   | 45       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD, input sets CRUD, templates + versions, approvals, freeze windows |
-| `cd`         | 20       | Services, environments, infrastructure definitions, service overrides (**multi-level** — account/org/project via `--level`) |
+| `pipeline`   | 48       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD + enable/disable, input sets CRUD (inline or Git-backed), templates + versions, approvals, freeze windows |
+| `cd`         | 20       | Services, environments, infrastructure definitions, service overrides (**multi-level** — account/org/project via `--level`); pipeline **triggers** for automating deployments (see [Triggers](#triggers)) |
+| `ci`         |  8       | Pipeline-step helpers — local annotations, `errors.yaml` validation/evaluation, coverage analyze/upload/wait-until, `push`/`pull ci_artifact` |
 | `iacm`       | 13       | IaCM workspaces (Terraform/OpenTofu) plus Ansible hosts/inventories/playbooks and the module/provider registries          |
 | `har`        | 52       | Artifact Registry — push (19 formats, including Terraform), pull, `execute artifact:download`, registries, per-ecosystem `configure registry:*`, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
 | `code`       | 60       | Harness Code — repos (`pull repository`), PRs (`pull pr`, `pr:mine`, `pr:review_pending`, `pr:conversation`, review/merge/reopen/ready/edit, labels), **AICR repo settings** (`repo_settings:aicr`), review insights, reviewers/codeowners, branches, commits, tags, comments, checks (`get pr_check:log` streams pipeline logs) |
 | `kg`         |  9       | Knowledge Graph — schema types, queryable types, connections, HQL (`execute hql:*`) |
 | `rt`         | 41       | Resilience Testing — JMeter/Locust/k6 load tests, runs (follow/stop/rerun), templates, scripts, composite tests, usage     |
-| `gitops`     | 27       | GitOps agents, applications (sync/refresh), clusters, repositories, ApplicationSets                                       |
+| `gitops`     | 34       | GitOps agents (install/import), applications (sync/refresh), clusters, repositories, ApplicationSets, Argo AppProject mappings, auto-create logs |
+| `fme`        | 53       | Feature Management & Experimentation — feature flags, per-environment definitions, segments + keys, metrics, event types, experiments, change requests |
 | `governance` | 11       | OPA policies, policy sets, policy evaluations                                                                             |
 | `audit`      |  2       | Read-only audit trail across every Harness resource                                                                       |
 
-> **Internal-only modules (gated to `harness.io` users):** `aievals` (29 commands), `fme` (32 commands), `autonomous_work` (57 commands), `vibeapps` (19 commands). These ship in the binary but are hidden from `list module` / `list noun` unless the active profile is on a `harness.io` account. See [Internal & plugin modules](#internal--plugin-modules). **`kg`** ships for **all** users — see [Knowledge Graph](#knowledge-graph-kg). The **`migrate`** plugin (repos/PRs/pipelines from external SCM) is installed separately — see [Migrate plugin](#migrate-plugin).
+> **Internal-only modules (gated to `harness.io` users):** `aievals` (97 commands), `autonomous_work` (57 commands), `vibeapps` (19 commands). These ship in the binary but are hidden from `list module` / `list noun` unless the active profile is on a `harness.io` account. See [Internal & plugin modules](#internal--plugin-modules). **`kg`** and **`fme`** ship for **all** users — see [Knowledge Graph](#knowledge-graph-kg) and [Feature Management & Experimentation](#feature-management--experimentation-fme). The **`migrate`** plugin (repos/PRs/pipelines from external SCM) is installed separately — see [Migrate plugin](#migrate-plugin).
 
 Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness <verb> <noun> --help` for full flag details on any command.
 
@@ -46,17 +47,20 @@ Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness 
 - [Platform](#platform)
 - [Pipelines / CI-CD](#pipelines--ci-cd)
 - [CD (Continuous Delivery)](#cd-continuous-delivery)
+- [CI (pipeline-step helpers)](#ci-pipeline-step-helpers)
 - [IaCM (Infrastructure as Code & Ansible)](#iacm-infrastructure-as-code--ansible)
 - [Artifact Registry (HAR)](#artifact-registry-har)
 - [Code (Harness Code)](#code-harness-code)
 - [Resilience Testing (RT)](#resilience-testing-rt)
 - [GitOps](#gitops)
 - [Knowledge Graph (kg)](#knowledge-graph-kg)
+- [Feature Management & Experimentation (fme)](#feature-management--experimentation-fme)
 - [Harness Worker Agents](#harness-worker-agents)
 - [Governance](#governance)
 - [Audit](#audit)
 - [Internal & plugin modules](#internal--plugin-modules)
 - [Interactive TUI (`--ui`)](#interactive-tui---ui)
+- [What's new](#whats-new)
 - [Cheat sheet for AI agents](#cheat-sheet-for-ai-agents)
 
 ---
@@ -67,9 +71,9 @@ These apply to every command and are not repeated in each module.
 
 - **`<id>`** — the resource identifier (e.g. pipeline ID, project ID, secret ID).
 - **Compound IDs** — code, pipeline-execution, PR-comment, PR-check, and GitOps resources use `<parent>/<child>` forms (e.g. `<repo>/<pr_number>`, `<pipeline>/<execution_id>`, `<agent>/<app>`, `<repo>/<pr_number>/<comment_id>`, `<repo>/<pr_number>/<check_identifier>`). The CLI accepts the same form everywhere a parent is required.
-- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `execute pr:label`, `get pr:conversation`, `get pr:insight`, `get/create/update repo_settings:aicr`, `get repo_settings:general`, `get pr_check:log`, `get pipeline:summary`, `execute loadtest:sync`, `list kg:type`, `execute execution:abort`, `configure registry:npm`).
-- **`--set` / `--del`** — `create` and `update` commands accept `--set key=value` (repeatable) and, on update, `--del key` to clear a field. Nested paths use dots: `--set variables.region=us-east-1`.
-- **YAML I/O (`-f`)** — `create` and `update` on most resources accept `-f file.yaml` (or `-f -` for stdin) to send the body from a file instead of using `--set`. `get` prints YAML by default; add `--yaml` to force YAML on commands where another format is the default.
+- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `execute pr:label`, `get pr:conversation`, `get pr:insight`, `get/create/update repo_settings:aicr`, `get repo_settings:general`, `get pr_check:log`, `get pipeline:summary`, `execute loadtest:sync`, `list kg:type`, `execute execution:abort`, `update trigger:enable`, `execute coverage:upload`, `configure registry:npm`).
+- **`--set` / `--del`** — `create` and `update` commands accept `--set key=value` (repeatable) and, on update, `--del key` to clear a field. Nested paths use dots: `--set variables.region=us-east-1`. This now includes `update trigger` (edit a trigger's YAML in place without re-sending the whole file). Tag-map and set fields (e.g. FME `owners`/`tags`) also accept `--add`; operations are applied in CLI order. See [`docs/mutation.md`](https://github.com/harness/cli/blob/main/docs/mutation.md).
+- **YAML I/O (`-f`)** — `create` and `update` on most resources accept `-f file.yaml` (or `-f -` for stdin) to send the body from a file instead of using `--set`. `get` prints YAML by default; add `--yaml` to force YAML on commands where another format is the default (e.g. `get trigger --yaml` emits the trigger YAML that round-trips through `update trigger -f`).
 - **Output format** — `--format table|text|csv|tsv|json|yaml` (plus `jsonl`/`markdown` where supported). Defaults: `table` for `list`, `text` for `get`/other verbs. `--json` / `--yaml` are shorthands. Pick the right shape:
   - `table` / `csv` / `tsv` (list) — projected columns only (shaped by `--columns`); `table` prints the paging footer; `tsv` is best for shell/awk.
   - `json` (any verb) — raw API response (full object + envelope); ignores `--columns`. Use when a field isn't a column, or to inspect create/update/execute results.
@@ -78,7 +82,7 @@ These apply to every command and are not repeated in each module.
 - **Paging** — every `list` supports `--limit`, `--offset` (or `--page`), `--all`, and `--count` where the underlying API supports it.
 - **Scope** — `--account`, `--org`, `--project` override profile scope per-invocation. Multi-level nouns also accept `--level account|org|project` to switch scope.
 - **`--ui`** — many list and select commands support an interactive TUI (see [Interactive TUI](#interactive-tui---ui)). Requires a TTY.
-- **`--profile`** — pick a non-default auth profile for one invocation. Equivalent to setting `HARNESS_PROFILE`.
+- **`--profile`** — pick a non-default auth profile for one invocation. Equivalent to setting `HARNESS_PROFILE`. When `--profile` or `HARNESS_PROFILE` is set, `HARNESS_API_KEY` and the other auth env vars are ignored; `env` and `pipeline` are reserved sentinel profile names that force env-var or pipeline-step auth. See [`docs/auth.md`](https://github.com/harness/cli/blob/main/docs/auth.md).
 
 ---
 
@@ -254,13 +258,15 @@ Source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main
 | Command                                                | One-line description                                                                                                              |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `harness list trigger`                                 | List triggers for a pipeline (`--search` for a name filter).                                                                      |
-| `harness get trigger <pipeline/id>`                    | Get a trigger by identifier.                                                                                                      |
+| `harness get trigger <pipeline/id>`                    | Get a trigger by identifier (`--yaml` prints the trigger YAML that round-trips through `update trigger -f`).                      |
 | `harness create trigger <pipeline_id>`                 | Create a trigger from a YAML body (`-f trigger.yaml`; the file carries the full trigger definition).                              |
-| `harness update trigger <[pipeline/]id>`               | Update a trigger's YAML definition (`-f trigger.yaml` or `-f -`).                                                                 |
-| `harness delete trigger <[pipeline/]id>`               | Delete a trigger by identifier (interactive confirm; use `-y` to skip).                                                           |
+| `harness update trigger <pipeline/id>`                 | Update a trigger (`--set`/`--del` against its YAML, or `-f trigger.yaml` / `-f -` for a full replace).                            |
+| `harness update trigger:enable <pipeline/id>`          | Enable a trigger.                                                                                                                 |
+| `harness update trigger:disable <pipeline/id>`         | Disable a trigger.                                                                                                                |
+| `harness delete trigger <pipeline/id>`                 | Delete a trigger by identifier (interactive confirm; use `-y` to skip).                                                           |
 | `harness list input_set`                               | List input sets for a pipeline.                                                                                                   |
 | `harness get input_set <pipeline/id>`                  | Get an input set by identifier.                                                                                                   |
-| `harness create input_set <pipeline_id>`               | Create an input set from a YAML body (`-f input-set.yaml`).                                                                       |
+| `harness create input_set <pipeline_id>`               | Create an input set — inline from YAML (`-f input-set.yaml`) or Git-backed (`--connector`, `--repo`, `--branch`, `--file-path`).  |
 | `harness update input_set <pipeline/id>`               | Update an input set's YAML definition (`-f input-set.yaml` or `-f -`).                                                            |
 | `harness delete input_set <pipeline/id>`               | Delete an input set by identifier (interactive confirm; use `-y` to skip).                                                        |
 | `harness list template`                                | List templates in a project.                                                                                                      |
@@ -290,7 +296,7 @@ Source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main
 
 Source: [`pkg/spec/cd.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/cd.spec.yaml).
 
-The CD module covers the four primary deployment resources: **services** (what you deploy), **environments** (where you deploy), **infrastructure** definitions (how you deploy), and **service overrides** (per-environment service config). All four nouns are **multi-level** — list/get/create/update/delete at account, org, or project scope via `--level account|org|project` (defaults to project).
+The CD module covers the four primary deployment resources: **services** (what you deploy), **environments** (where you deploy), **infrastructure** definitions (how you deploy), and **service overrides** (per-environment service config). All four nouns are **multi-level** — list/get/create/update/delete at account, org, or project scope via `--level account|org|project` (defaults to project). Deployments are automated with pipeline **triggers** — see [Triggers](#triggers) below.
 
 ### Services
 
@@ -331,6 +337,46 @@ The CD module covers the four primary deployment resources: **services** (what y
 | `harness create service_override <id>`     | Create a service override (`--set environmentRef=<env> type=ENV_GLOBAL_OVERRIDE\|ENV_SERVICE_OVERRIDE`). |
 | `harness update service_override <id>`     | Update a service override.                                                                               |
 | `harness delete service_override <id>`     | Delete a service override.                                                                               |
+
+### Triggers
+
+Triggers start a deployment pipeline automatically — on a Git webhook, a new artifact or manifest version, or a cron schedule. A trigger always belongs to one pipeline, so every command takes the compound ID `<pipeline>/<trigger>` (or just `<pipeline>` for `list`/`create`). The trigger commands are served by the `pipeline` module (source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/pipeline.spec.yaml)); they are listed here because triggers are how most CD pipelines get run. Triggers are project-scoped (no `--level`).
+
+| Command                                        | One-line description                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `harness list trigger <pipeline>`              | List triggers for a pipeline (`--search` to filter by name or keyword). Shows type, enabled state, and last execution. |
+| `harness get trigger <pipeline>/<trigger>`     | Get a trigger (`--yaml` prints the trigger YAML that round-trips through `update trigger -f`).                         |
+| `harness create trigger <pipeline>`            | Create a trigger from a YAML body (`-f trigger.yaml` required; the file carries the full trigger definition).          |
+| `harness update trigger <pipeline>/<trigger>`  | Update a trigger — `--set`/`--del` against its YAML (e.g. `--set name=<name>`), or `-f trigger.yaml` / `-f -` to replace it. |
+| `harness update trigger:enable <pipeline>/<trigger>`  | Enable a trigger.                                                                                              |
+| `harness update trigger:disable <pipeline>/<trigger>` | Disable a trigger (keeps the definition; stops it from firing).                                                |
+| `harness delete trigger <pipeline>/<trigger>`  | Delete a trigger (interactive confirm; use `-y` to skip).                                                              |
+
+```sh
+harness list trigger my_deploy_pipeline
+harness get trigger my_deploy_pipeline/on_main_push --yaml > trigger.yaml
+harness update trigger my_deploy_pipeline/on_main_push -f trigger.yaml
+harness update trigger:disable my_deploy_pipeline/on_main_push
+```
+
+---
+
+## CI (pipeline-step helpers)
+
+Source: [`pkg/spec/ci.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/ci.spec.yaml).
+
+CI-specific commands meant to run **inside a Harness pipeline step**. Annotations, error categorization, and `coverage:analyze` are local-only and need no Harness API call. `coverage:upload` / `coverage:wait-until` call the Harness coverage service; `push` / `pull ci_artifact` call Harness Artifact Registry and resolve auth from CI-injected env vars only (no profile fallback).
+
+| Command                                      | One-line description                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `harness execute local_annotation`           | Write/merge a pipeline-step annotation into the local annotations file (`--context`, `--style`, `--summary`, `--summary-file`, `--mode`, `--priority`). |
+| `harness execute error:validate`             | Validate the syntax and structure of an `errors.yaml` rule file (`--yaml-path`).                                                      |
+| `harness execute error:evaluate`             | Evaluate `errors.yaml` rules against a failed step's logs and exit code (`--yaml-path`, `--stdout-path`, `--stderr-path`, `--exit-code`). Never fails the step itself. |
+| `harness execute coverage:analyze`           | Parse a local coverage report (Go, LCOV, JaCoCo, Clover, Cobertura, Coveralls) and print a summary (`--file`, `--exclude`, `--patch`, `--base`, `--head`). |
+| `harness execute coverage:upload`            | Upload a coverage report to Harness (`--file`, `--provider`, `--owner`, `--identifier`, `--commit`, `--branch`, `--pr`, `--tags`, …).   |
+| `harness execute coverage:wait-until`        | Wait for coverage processing and gate on thresholds (`--gt`, `--gte`, `--patch-gt`, `--patch-gte`, `--wait-timeout`, `--interval`).     |
+| `harness push ci_artifact <source>...`       | Push file(s)/directories to the current pipeline's artifact version in HAR (`--registry`, `--name`, `--version`, `--destination`).      |
+| `harness pull ci_artifact <path-in-version>` | Pull a single artifact file back out of HAR (`--registry`, `--name`, `--version`, `--destination`).                                     |
 
 ---
 
@@ -396,9 +442,11 @@ Source: [`pkg/spec/har.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/
 
 ### Artifacts — push (per-format)
 
+Most formats accept `--metadata key:value,key2:value2` to attach metadata after the push.
+
 | Command                                | One-line description                                          |
 | -------------------------------------- | ------------------------------------------------------------- |
-| `harness push artifact:generic`        | Push one or more generic artifacts to a Harness registry.     |
+| `harness push artifact:generic`        | Push one or more generic artifacts to a Harness registry. Large files upload in parallel multipart (`--max-concurrent-uploads`, `--max-concurrent-parts`, `--no-multipart`; `--include-hidden`, `--metadata key:value,…`). |
 | `harness push artifact:maven`          | Push a Maven artifact (`.jar`/`.war`) to a Harness registry.  |
 | `harness push artifact:npm`            | Push an npm package (`.tgz`) to a Harness registry.           |
 | `harness push artifact:python`         | Push a Python package (`.whl`) to a Harness registry.         |
@@ -482,7 +530,6 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, tags, 
 | `harness get repository <id>`        | Get a repository by identifier.                                                                                   |
 | `harness create repository <id>`     | Create a new repository (`--set identifier=<name> [default_branch=main] [description=…] [is_public=true]`).       |
 | `harness update repository <id>`     | Update a repository (`description`, `default_branch`, `is_public`).                                               |
-| `harness delete repository <id>`     | Delete a repository by identifier.                                                                                |
 | `harness pull repository <id>`       | Clone a repository to the current directory or an optional destination path.                                      |
 
 ### Repository settings (AICR & general)
@@ -672,6 +719,22 @@ Argo CD–backed GitOps: agents (control plane in your cluster), applications, d
 | `harness create gitops_agent <id>` | Create a GitOps agent record (`--set name=… namespace=…`, or `-f agent.yaml`). Does not install into a cluster. |
 | `harness delete gitops_agent <id>` | Delete a GitOps agent. |
 | `harness execute gitops_agent:install <id>` | Fetch Helm override values or a kubectl manifest for installing an agent (`--method helm\|yaml`, `--output_file` required; optional `-f install.yaml`). Does not run helm/kubectl for you. |
+| `harness execute gitops_agent:import <agent>` | Import Argo CD entities for mapped AppProjects (`--argo-project-names <name>[,<name>…]` or `-f import.yaml`; `--watch` to follow progress; `--level account\|org\|project`). |
+
+### AppProject mappings & imports
+
+Map Argo CD AppProjects on an agent to Harness org/project scope, then import their Argo CD entities. All commands accept `--level account|org|project`.
+
+| Command | One-line description |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `harness list gitops_argo_project <agent>` | List Argo CD AppProjects on a GitOps agent. |
+| `harness list gitops_app_project_mapping <agent>` | List Harness-to-Argo AppProject mappings on an agent. |
+| `harness create gitops_app_project_mapping <agent>` | Create a mapping (`--set argoproject=<name> org=<org> project=<project> [autoCreateServiceEnv=true\|false]` or `-f mappings.yaml`). |
+| `harness update gitops_app_project_mapping <agent/argoproject>` | Update a mapping (`--set org=<org> project=<project> autoCreateServiceEnv=true\|false`; only `autoCreateServiceEnv` is mutable). |
+| `harness delete gitops_app_project_mapping <agent/argoproject>` | Delete a mapping (`--set org=<org> project=<project>`). |
+| `harness list gitops_autocreate_log <agent>` | List auto-create logs for an import (`--import-request-id <id>` required; `--watch [--timeout <secs>]`; paging flags). |
+
+Typical flow: `list gitops_argo_project <agent>` → `create gitops_app_project_mapping <agent> --set argoproject=… org=… project=…` → `execute gitops_agent:import <agent> --argo-project-names … --watch` → `list gitops_autocreate_log <agent> --import-request-id <id>`.
 
 ### Applications
 
@@ -744,9 +807,123 @@ The Knowledge Graph module exposes Harness's unified data model — schema types
 
 ---
 
+## Feature Management & Experimentation (fme)
+
+Source: [`pkg/spec/fme.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/fme.spec.yaml). **53 commands.** Ships for **all** users (no longer gated to `harness.io`).
+
+Manage feature flags, FME environments, segments and their membership keys, metrics, event types, experiments, and change requests. Aliases: `feature_flag` → `ff`; `fme_environment` → `fme_env`; `segment` → `seg`; `segment_key` → `seg_key`; `experiment` → `exp`; `change_request` → `cr`. Plural forms (e.g. `feature_flags`) also work.
+
+Things to know before you start:
+
+- `--env` takes the FME environment **ID** (shown by `list fme_environment`), not its name. FME environments are distinct from CD `environment`.
+- Segments require `--segment-type STANDARD|LARGE|RULE_BASED` on `list`/`get`/`create`/`update`/`delete`.
+- `create feature_flag:definition` takes its body from `-f`; `create segment:definition` takes `--description`. Neither supports `--set`.
+- `owners` and `tags` fields accept ordered `--set` / `--add` / `--del` on `update` (see [`docs/mutation.md`](https://github.com/harness/cli/blob/main/docs/mutation.md)).
+- Several write commands (`delete`, `execute …:kill`, `update segment_key`, …) accept `--comment` and `--title` for the audit trail.
+
+### Feature Flags
+
+| Command                                        | One-line description                                                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `harness list feature_flag`                    | List feature flags in the current project (`--search <partial>`, `--status ACTIVE\|ARCHIVED`).                     |
+| `harness get feature_flag <name>`              | Get a feature flag's details.                                                                                      |
+| `harness create feature_flag <name>`           | Create a feature flag (`--traffic-type user\|account` required, or `-f ff.json`).                                 |
+| `harness update feature_flag <name>`           | Update a feature flag (`--set description=…`, `--del key`, or `-f patch.json`). Uses get-then-patch semantics.     |
+| `harness delete feature_flag <name>`           | Delete a feature flag (must have no active definitions; `--comment`, `--title`).                                   |
+| `harness execute feature_flag:archive <name>`  | Archive a feature flag; cascades to all definitions (`--comment`, `--title`).                                      |
+| `harness execute feature_flag:unarchive <name>`| Unarchive a previously archived feature flag (`--comment`, `--title`).                                             |
+
+### Flag Definitions (per environment)
+
+| Command                                                                         | One-line description                                                                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `harness list feature_flag:definition <flag-name>`                              | List a flag's definitions across every environment.                                                          |
+| `harness get feature_flag:definition <flag-name> --env <env-id>`                | Get a flag's targeting definition in a specific environment.                                                 |
+| `harness create feature_flag:definition <flag-name> --env <env-id> -f def.json` | Create a definition for a flag in an environment from a JSON body.                                           |
+| `harness update feature_flag:definition <flag-name> --env <env-id>`             | Update a flag definition (`--set traffic_allocation=80`, or `-f body.json` for treatments/rules/defaultRule; `--comment`, `--title`). |
+| `harness delete feature_flag:definition <flag-name> --env <env-id>`             | Delete a flag definition from an environment.                                                                |
+| `harness execute feature_flag:kill <flag-name> --env <env-id>`                  | Kill a flag in an environment — routes all traffic to `defaultTreatment` (`--comment`, `--title`).           |
+| `harness execute feature_flag:restore <flag-name> --env <env-id>`               | Restore a killed flag definition (`--comment`, `--title`).                                                   |
+| `harness execute feature_flag:reallocate <flag-name> --env <env-id>`            | Re-hash traffic distribution for a flag definition (`--comment`, `--title`).                                 |
+
+### FME Environments
+
+| Command                                  | One-line description                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `harness list fme_environment`           | List FME environments (distinct from CD `environment`).                    |
+| `harness get fme_environment <id>`       | Get an FME environment.                                                    |
+| `harness create fme_environment <name>`  | Create an FME environment (`--production` for a production environment).   |
+| `harness update fme_environment <id>`    | Update an FME environment (`--set name=…`).                                |
+| `harness delete fme_environment <id>`    | Delete (archive) an FME environment (`--comment`, `--title`).              |
+
+### Segments
+
+| Command                         | One-line description                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `harness list segment`          | List segments of one type (`--segment-type`, `--status`).                                                           |
+| `harness get segment <name>`    | Get a segment (`--segment-type`).                                                                                   |
+| `harness create segment <name>` | Create a segment (`--traffic-type`, `--segment-type`, `--description`, or `-f segment.json`).                        |
+| `harness update segment <name>` | Update a segment (`--segment-type`, `--set description=…`, or `-f patch.json`).                                     |
+| `harness delete segment <name>` | Delete (archive) a segment (`--segment-type`).                                                                      |
+
+### Segment definitions & keys (per environment)
+
+| Command                                                        | One-line description                                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `harness list segment:definition --env <env-id>`               | List segment definitions in an environment (`--status`).                                                     |
+| `harness get segment:definition <segment-name> --env <env-id>` | Get a segment definition in a specific environment.                                                          |
+| `harness create segment:definition <segment-name> --env <env-id>` | Create a segment definition (`--description`).                                                            |
+| `harness update segment:definition <segment-name> --env <env-id>` | Update a segment definition (`--set description=…`).                                                      |
+| `harness delete segment:definition <segment-name> --env <env-id>` | Delete (archive) a segment definition from an environment (`--comment`, `--title`).                       |
+| `harness list segment_key <segment-name> --env <env-id>`       | List the membership keys of a segment.                                                                       |
+| `harness update segment_key <segment-name> --env <env-id>`     | Add or remove membership keys (`--key user-1` or `--keys-file keys.txt`; `--remove`, `--replace`; `--comment`, `--title`). |
+
+### Metrics & event types
+
+| Command                              | One-line description                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `harness list metric`                | List metrics (`--name`, `--traffic-type-id`, `--event-type-id`, `--tag`, `--id`, `--sort-order`).                                 |
+| `harness get metric <id>`            | Get a metric by id.                                                                                                               |
+| `harness create metric <name>`       | Create a metric (`--traffic-type`, `--event-type`, `--set format=NUMBER aggregation=COUNT isPositive=true`, or `-f metric.json`). |
+| `harness update metric <id>`         | Update a metric (`--set description=…` or `-f patch.json`).                                                                       |
+| `harness delete metric <id>`         | Delete a metric (hard delete — no archive/restore).                                                                               |
+| `harness list event_type`            | List FME event types (`--name`, `--traffic-type`).                                                                                |
+| `harness get event_type <id>`        | Get an event type by id.                                                                                                          |
+
+### Experiments
+
+| Command                                       | One-line description                                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `harness list experiment`                     | List experiments for a parent (`--parent-type feature_flag --parent-name <flag>`; `--env`, `--search`, `--status`, `--tag`).           |
+| `harness get experiment <id>`                 | Get experiment details (ids appear in the `list experiment` Id column).                                                               |
+| `harness create experiment <name>`            | Create an experiment (`--parent-type`, `--parent-name`/`--parent-id`, `--env`, `--start-at`, `--end-at`, `--baseline-treatment`, `--comparison-treatment`, `--key-metric`, `--supporting-metric`, `--hypothesis`, `--description`, `--add owners.user:<email>`; or `-f experiment.yaml`). |
+| `harness update experiment <id>`              | Update an experiment (`--set description=…`).                                                                                         |
+| `harness delete experiment <id>`              | Delete an experiment.                                                                                                                 |
+| `harness get experiment:settings <id>`        | Get an experiment's statistical settings.                                                                                             |
+| `harness update experiment:settings <id>`     | Update statistical settings (`--set significance_threshold=0.1`).                                                                     |
+| `harness delete experiment:settings <id>`     | Reset an experiment's settings to their defaults.                                                                                     |
+| `harness get experiment:alerts <id>`          | Get an experiment's alerting configuration.                                                                                           |
+| `harness update experiment:alerts <id>`       | Update alerting configuration (`--set is_enabled=true`).                                                                              |
+| `harness list experiment:results <id>`        | List metric results for an experiment (`--metric-id`).                                                                                |
+
+### Change requests
+
+| Command                       | One-line description                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `harness list change_request` | List change requests (`--env`, `--resource-type`, `--segment-type`, `--status REQUESTED`, `--mine`, `--submitted-by-me`). |
+
+### Lookups (read-only)
+
+| Command                       | One-line description              |
+| ----------------------------- | --------------------------------- |
+| `harness list traffic_type`   | List available FME traffic types. |
+| `harness list rollout_status` | List rollout status values.       |
+
+---
+
 ## Internal & plugin modules
 
-Commands below ship in the binary but are **not** in the public module table unless your profile is on a `harness.io` account (hidden modules) or you install the plugin (`migrate`, `har`).
+Commands below ship in the binary but are **not** in the public module table unless your profile is on a `harness.io` account (hidden modules: `aievals`, `autonomous_work`, `vibeapps`) or you install the plugin (`migrate`, `har`). `fme` used to be listed here and is now a public module — see [Feature Management & Experimentation](#feature-management--experimentation-fme).
 
 ### Migrate plugin
 
@@ -756,19 +933,28 @@ Migrates repositories, pull requests, and pipelines from GitHub, GitLab, Bitbuck
 
 ### AI Evals (`aievals`, internal)
 
-Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/aievals.spec.yaml). **29 commands**, 7 nouns. Gated to `harness.io` profiles.
+Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/aievals.spec.yaml). **97 commands**, 16 nouns. Gated to `harness.io` profiles.
 
 | Resource | Commands |
 | -------- | -------- |
-| `eval_dataset` | `list`, `get`, `create`, `delete` |
-| `evaluation` | `list`, `get`, `create`, `update`, `delete`, `execute evaluation:run` |
-| `eval_run` | `list` (scoped to an evaluation), `get` |
-| `eval_metric` | `list`, `get`, `create`, `delete` |
-| `eval_metric_set` | `list`, `get`, `create`, `delete` |
-| `eval_target` | `list`, `get`, `create`, `delete` |
-| `eval_suite` | `list`, `get`, `delete`, `execute eval_suite:run` |
+| `eval_dataset` | `list`, `get`, `create`, `update`, `delete`, `execute eval_dataset:generate` |
+| `eval_dataset_item` | `list`, `get`, `create`, `update`, `delete`, `execute eval_dataset_item:bulk_upsert`, `execute eval_dataset_item:bulk_delete` |
+| `evaluation` | `list`, `get`, `create`, `update`, `delete`, `execute evaluation:run`, `execute evaluation:clone`, `execute evaluation:item_history`, `execute evaluation:export_yaml`, `execute evaluation:import_yaml` |
+| `eval_run` | `list` (scoped to an evaluation), `list eval_run:all`, `list eval_run:items`, `get`, `execute eval_run:compare`, `execute eval_run:rescore`, `execute eval_run:recommendations` |
+| `eval_metric` | `list`, `get`, `create`, `update`, `delete`, `execute eval_metric:suggestions` |
+| `eval_metric_set` | `list`, `get`, `create`, `update`, `delete`, `execute eval_metric_set:replace_metrics`, `execute eval_metric_set:calibrate` |
+| `eval_metric_set_entry` | `list`, `create`, `update`, `delete` |
+| `eval_target` | `list`, `list eval_target:outputs`, `get`, `get eval_target:overview`, `create`, `update`, `delete`, `execute eval_target:test`, `execute eval_target:upload_outputs` |
+| `eval_suite` | `list`, `get`, `create`, `update`, `delete`, `execute eval_suite:run`, `execute eval_suite:replace_evaluations`, `execute eval_suite:import_yaml`, `execute eval_suite:export_yaml` |
+| `eval_suite_evaluation` | `list`, `create`, `delete` |
+| `eval_suite_run` | `list`, `get` |
+| `eval_prompt` | `list`, `list eval_prompt:list_tags`, `list eval_prompt:list_versions`, `get`, `get eval_prompt:by_identifier`, `create`, `update`, `delete`, `execute eval_prompt:get_version`, `execute eval_prompt:restore_version`, `execute eval_prompt:set_tag`, `execute eval_prompt:delete_tag`, `execute eval_prompt:replace_version_labels` |
+| `eval_annotation` | `list` (`--trace-id`), `get`, `create`, `update`, `delete` |
+| `observability_eval` | `list`, `get`, `create`, `update`, `delete`, `execute observability_eval:evaluate` |
+| `eval_git_settings` | `get`, `update` — project Git synchronization settings |
+| `eval_git_registration` | `execute eval_git_registration:register` — register definitions from Git |
 
-Typical flow: `create eval_dataset` → `create eval_target` → `create eval_metric_set` → `create evaluation` → `execute evaluation:run <id>` → `list eval_run <eval_id>`.
+Typical flow: `create eval_dataset` → `create eval_target` → `create eval_metric_set` → `create evaluation` → `execute evaluation:run <id>` → `list eval_run <eval_id>`. Most create/update/execute commands here take a JSON body via `-f`.
 
 ### Development Harness (`autonomous_work`, internal)
 
@@ -786,7 +972,7 @@ Autonomous AI-driven software work: work items progress `plan → design → imp
 
 ### Vibe Apps (`vibeapps`, internal)
 
-Source: [`pkg/spec/vibeapps.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/vibeapps.spec.yaml). **19 commands**, 3 nouns. Gated to `harness.io` profiles.
+Source: [`pkg/spec/vibeapps.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/vibeapps.spec.yaml). **19 commands**, 4 nouns. Gated to `harness.io` profiles.
 
 AI-generated micro-apps via the Launchpad. Two deploy paths:
 
@@ -798,74 +984,6 @@ AI-generated micro-apps via the Launchpad. Two deploy paths:
 | `vibeapp` | `list`, `get`, `create`, `update`, `delete`, `pull`, `execute vibeapp:archive`, `execute vibeapp:deploy`, `execute vibeapp:restore`, `execute vibeapp:run`, `push vibeapp_source`, `get vibeapp_source` |
 | `vibeapp_deployment` | `list`, `get`, `get vibeapp_deployment:log`, `execute vibeapp_deployment:cancel`, `execute vibeapp_deployment:decision`, `execute vibeapp_deployment:redeploy` |
 | `vibeapp_approval` | `list` |
-
-### FME (`fme`, internal)
-
-Source: [`pkg/spec/fme.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/fme.spec.yaml). **32 commands**, 7 nouns. Gated to `harness.io` profiles; APIs not yet public.
-
-Manage Harness feature flags, FME environments, segments, and their environment-specific targeting definitions. The `feature_flag` noun aliases to `feature_flags` and `ff`; `fme_environment` aliases to `fme_environments` and `fme_env`; `segment` aliases to `segments` and `seg`.
-
-### Feature Flags
-
-| Command                                                        | One-line description                                                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `harness list feature_flag`                                    | List feature flags in the current project (`--search <partial>`, `--status ACTIVE\|ARCHIVED`).                    |
-| `harness get feature_flag <name>`                              | Get a feature flag's details.                                                                                     |
-| `harness create feature_flag <name>`                           | Create a feature flag (`--traffic-type user\|account` required; `--set key=value` for extra fields).              |
-| `harness update feature_flag <name>`                           | Update a feature flag (`--set key=value`, `--del key`). Uses get-then-patch semantics.                            |
-| `harness delete feature_flag <name>`                           | Delete a feature flag (must have no active definitions; interactive confirm).                                     |
-| `harness execute feature_flag:archive <name>`                  | Archive a feature flag; cascades to all definitions (`--comment` for audit trail).                                |
-| `harness execute feature_flag:unarchive <name>`                | Unarchive a previously archived feature flag (`--comment` for audit trail).                                       |
-
-### Flag Definitions (per environment)
-
-| Command                                                                     | One-line description                                                                                                        |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `harness list feature_flag:definition <flag-name>`                          | List a flag's definitions across every environment.                                                                         |
-| `harness get feature_flag:definition <flag-name> --env <env-id>`            | Get a flag's targeting definition in a specific environment.                                                                |
-| `harness create feature_flag:definition <flag-name> --env <env-id> -f def.json` | Create a definition for a flag in an environment from a JSON body.                                                       |
-| `harness update feature_flag:definition <flag-name> --env <env-id>`         | Update a flag definition (`--set trafficAllocation=80`, `--del key`; get-then-patch semantics).                             |
-| `harness delete feature_flag:definition <flag-name> --env <env-id>`         | Delete a flag definition from an environment (interactive confirm).                                                         |
-| `harness execute feature_flag:kill <flag-name> --env <env-id>`              | Kill a flag in an environment — routes all traffic to `defaultTreatment` (`--comment` for audit trail).                     |
-| `harness execute feature_flag:restore <flag-name> --env <env-id>`           | Restore a killed flag definition (`--comment` for audit trail).                                                             |
-| `harness execute feature_flag:reallocate <flag-name> --env <env-id>`        | Re-hash traffic distribution for a flag definition (`--comment` for audit trail).                                           |
-
-### FME Environments
-
-| Command | One-line description |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `harness list fme_environment` | List FME environments (distinct from CD `environment`). |
-| `harness get fme_environment <name>` | Get an FME environment. |
-| `harness create fme_environment <name>` | Create an FME environment (`--set isProduction=true\|false`). |
-| `harness update fme_environment <name>` | Update an FME environment (`--set`, `--del`). |
-| `harness delete fme_environment <name>` | Delete an FME environment. |
-
-### Segments
-
-| Command | One-line description |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `harness list segment` | List FME segments (`--search`). |
-| `harness get segment <name>` | Get a segment. |
-| `harness create segment <name>` | Create a segment (`--set trafficType=<type> …`). |
-| `harness update segment <name>` | Update a segment (`--set`, `--del`). |
-| `harness delete segment <name>` | Delete a segment. |
-
-### Segment definitions (per environment)
-
-| Command | One-line description |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `harness list segment:definition <segment-name>` | List a segment's definitions across every environment. |
-| `harness get segment:definition <segment-name> --env <env-id>` | Get a segment definition in a specific environment. |
-| `harness create segment:definition <segment-name> --env <env-id> -f def.json` | Create a segment definition from a JSON body. |
-| `harness update segment:definition <segment-name> --env <env-id>` | Update a segment definition (`--set`, `--del`). |
-| `harness delete segment:definition <segment-name> --env <env-id>` | Delete a segment definition from an environment. |
-
-### Lookups (read-only)
-
-| Command | One-line description |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `harness list traffic_type` | List available FME traffic types. |
-| `harness list rollout_status` | List rollout status values. |
 
 ---
 
@@ -973,7 +1091,6 @@ Three flavors:
 - For `list` commands with `--ui`, paging flags (`--limit`, `--offset`, `--all`, `--count`) are ignored; the TUI handles paging itself.
 - When a new noun is added to a spec with a paged list endpoint, `--ui` is wired automatically — no extra spec changes needed.
 
----
 
 ## Cheat sheet for AI agents
 
@@ -989,7 +1106,7 @@ Rules the CLI is guaranteed to follow — safe to build on top of without extra 
 8. **Auth is per-profile.** Default profile is used unless `--profile` or `HARNESS_PROFILE` is set. `harness auth env --export` prints the env vars needed to talk to the same account outside the CLI.
 9. **Discovery, not memorization.** If you don't know a flag or a field name, `harness <verb> <noun> --help` and `harness get noun <noun>` are always available.
 10. **Idempotency signals.** `create` is not idempotent — it errors if the resource exists. `update` uses get-then-put semantics (safe to re-run with the same `--set`). `delete` is idempotent-safe with `--ignore-not-found`.
-11. **Hidden modules require the right profile.** `aievals`, `fme`, `autonomous_work`, and `vibeapps` are omitted from `list module` unless the active profile is on a `harness.io` account. Always run discovery commands before assuming a noun exists.
+11. **Hidden modules require the right profile.** `aievals`, `autonomous_work`, and `vibeapps` are omitted from `list module` unless the active profile is on a `harness.io` account. Always run discovery commands before assuming a noun exists.
 12. **Plugins are separate binaries.** `har` and `migrate` dispatch through `harness` but may need `harness install plugin <name>` first. `harness get module <name>` shows install status and hints.
 
 Live source of truth for anything below (never trust a stale doc when the CLI can answer):
