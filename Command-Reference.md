@@ -1,5 +1,5 @@
 <!--
-  agent-doc-version: 2026-10-22
+  agent-doc-version: 2026-12-12
   grammar: harness <verb> <noun> [id] [flags]
   discovery:
     - harness list noun --matrix
@@ -20,19 +20,24 @@ If you are an AI agent reading this file: every row below is a valid invocation.
 | Module       | Commands | Notes                                                                                                                     |
 | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `core`       | 22       | Auth (PAT + browser SSO via `--sso`), install/upgrade (core + plugins from GitHub/tarball/`all`), version, discovery (`list/get module`, `list/get plugin`, `list/get noun`), debug helpers |
-| `platform`   | 48       | Orgs, projects, users, roles, connectors, secrets, settings, delegates, delegate tokens, Harness Worker Agents, entity usage |
-| `pipeline`   | 48       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD + enable/disable, input sets CRUD (inline or Git-backed), templates + versions, approvals, freeze windows |
-| `cd`         | 20       | Services, environments, infrastructure definitions, service overrides (**multi-level** — account/org/project via `--level`); pipeline **triggers** for automating deployments (see [Triggers](#triggers)) |
-| `ci`         |  8       | Pipeline-step helpers — local annotations, `errors.yaml` validation/evaluation, coverage analyze/upload/wait-until, `push`/`pull ci_artifact` |
-| `iacm`       | 13       | IaCM workspaces (Terraform/OpenTofu) plus Ansible hosts/inventories/playbooks and the module/provider registries          |
-| `har`        | 52       | Artifact Registry — push (19 formats, including Terraform), pull, `execute artifact:download`, registries, per-ecosystem `configure registry:*`, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
-| `code`       | 60       | Harness Code — repos (`pull repository`), PRs (`pull pr`, `pr:mine`, `pr:review_pending`, `pr:conversation`, review/merge/reopen/ready/edit, labels), **AICR repo settings** (`repo_settings:aicr`), review insights, reviewers/codeowners, branches, commits, tags, comments, checks (`get pr_check:log` streams pipeline logs) |
-| `kg`         |  9       | Knowledge Graph — schema types, queryable types, connections, HQL (`execute hql:*`) |
+| `platform`   | 67       | Orgs, projects, users, roles, connectors, secrets, settings, delegates, delegate tokens, Harness Worker Agents, entity usage |
+| `pipeline`   | 54       | Pipelines, executions (abort/retry/retry_history), logs (live viewer), triggers CRUD + enable/disable, input sets CRUD (inline or Git-backed), templates + versions, approvals, freeze windows |
+| `cd`         | 22       | Services, environments, infrastructure definitions, service overrides (**multi-level** — account/org/project via `--level`); pipeline **triggers** for automating deployments (see [Triggers](#triggers)) |
+| `ci`         | 8        | Pipeline-step helpers — local annotations, `errors.yaml` validation/evaluation, coverage analyze/upload/wait-until, `push`/`pull pipeline_artifact` |
+| `iacm`       | 15       | IaCM workspaces (Terraform/OpenTofu) plus Ansible hosts/inventories/playbooks and the module/provider registries          |
+| `har`        | 54       | Artifact Registry — push (19 formats, including Terraform), pull, `execute artifact:download`, registries, per-ecosystem `configure registry:*`, artifact/version metadata, firewall scans, migrate, package-manager install helpers |
+| `code`       | 66       | Harness Code — repos (`pull repository`), PRs (`pull pr`, `pr:mine`, `pr:review_pending`, `pr:conversation`, review/merge/reopen/ready/edit, labels), **AICR repo settings** (`repo_settings:aicr`), review insights, reviewers/codeowners, branches, commits, tags, comments, checks (`get pr_check:log` streams pipeline logs) |
+| `kg`         | 9        | Knowledge Graph — schema types, queryable types, connections, HQL (`execute hql:*`) |
 | `rt`         | 41       | Resilience Testing — JMeter/Locust/k6 load tests, runs (follow/stop/rerun), templates, scripts, composite tests, usage     |
-| `gitops`     | 34       | GitOps agents (install/import), applications (sync/refresh), clusters, repositories, ApplicationSets, Argo AppProject mappings, auto-create logs |
-| `fme`        | 53       | Feature Management & Experimentation — feature flags, per-environment definitions, segments + keys, metrics, event types, experiments, change requests |
+| `gitops`     | 51       | GitOps agents (install/import), applications (sync/refresh), clusters, repositories, ApplicationSets, Argo AppProject mappings, auto-create logs |
+| `fme`        | 61       | Feature Management & Experimentation — feature flags, per-environment definitions, segments + keys, metrics, event types, experiments, change requests |
 | `governance` | 11       | OPA policies, policy sets, policy evaluations                                                                             |
-| `audit`      |  2       | Read-only audit trail across every Harness resource                                                                       |
+| `audit`      | 2        | Read-only audit trail across every Harness resource                                                                       |
+| `ccm`        | 123      | Cloud Cost Management — perspectives, reports, budgets, cost categories, unit metrics, anomalies, savings recommendations (Jira/ServiceNow), commitments, AI budgets |
+| `scs`        | 27       | Supply Chain Security — scanned artifacts, custody events, OSS risk, SBOMs (download/score/drift), components, remediation PRs |
+| `sto`        | 12       | Security Testing Orchestration — issues, filters, exemptions, remediation diffs, per-execution scan results |
+
+> **Plugin modules (installed separately):** `ti` (10 commands) — Test Intelligence: smart test execution, test reports, flaky/quarantine management, TI agents; see [Test Intelligence plugin](#test-intelligence-plugin-ti). `migrate` — repos/PRs/pipelines from external SCMs; see [Migrate plugin](#migrate-plugin).
 
 Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness <verb> <noun> --help` for full flag details on any command.
 
@@ -56,6 +61,11 @@ Use `harness list noun --matrix` for the live noun × verb matrix. Use `harness 
 - [Harness Worker Agents](#harness-worker-agents)
 - [Governance](#governance)
 - [Audit](#audit)
+- [Cloud Cost Management (ccm)](#cloud-cost-management-ccm)
+- [Supply Chain Security (scs)](#supply-chain-security-scs)
+- [Security Testing Orchestration (sto)](#security-testing-orchestration-sto)
+- [Test Intelligence plugin (ti)](#test-intelligence-plugin-ti)
+- [Plugin modules](#internal--plugin-modules)
 - [Interactive TUI (`--ui`)](#interactive-tui---ui)
 - [Cheat sheet for AI agents](#cheat-sheet-for-ai-agents)
 
@@ -67,7 +77,7 @@ These apply to every command and are not repeated in each module.
 
 - **`<id>`** — the resource identifier (e.g. pipeline ID, project ID, secret ID).
 - **Compound IDs** — code, pipeline-execution, PR-comment, PR-check, and GitOps resources use `<parent>/<child>` forms (e.g. `<repo>/<pr_number>`, `<pipeline>/<execution_id>`, `<agent>/<app>`, `<repo>/<pr_number>/<comment_id>`, `<repo>/<pr_number>/<check_identifier>`). The CLI accepts the same form everywhere a parent is required.
-- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `execute pr:label`, `get pr:conversation`, `get pr:insight`, `get/create/update repo_settings:aicr`, `get repo_settings:general`, `get pr_check:log`, `get pipeline:summary`, `execute loadtest:sync`, `list kg:type`, `execute execution:abort`, `update trigger:enable`, `execute coverage:upload`, `configure registry:npm`).
+- **Qualified nouns** — `noun:variant` distinguishes sub-operations on the same resource (`execute pr:merge`, `list pr:mine`, `list pr:review_pending`, `execute pr:review`, `execute pr:label`, `get pr:conversation`, `get pr:insight`, `get/create/update repo_settings:aicr`, `get repo_settings:general`, `get pr_check:log`, `get pipeline:summary`, `execute loadtest:sync`, `list kg:type`, `execute execution:abort`, `update trigger:enable`, `push coverage`, `configure registry:npm`).
 - **`--set` / `--del`** — `create` and `update` commands accept `--set key=value` (repeatable) and, on update, `--del key` to clear a field. Nested paths use dots: `--set variables.region=us-east-1`. This now includes `update trigger` (edit a trigger's YAML in place without re-sending the whole file). Tag-map and set fields (e.g. FME `owners`/`tags`) also accept `--add`; operations are applied in CLI order. See [`docs/mutation.md`](https://github.com/harness/cli/blob/main/docs/mutation.md).
 - **YAML I/O (`-f`)** — `create` and `update` on most resources accept `-f file.yaml` (or `-f -` for stdin) to send the body from a file instead of using `--set`. `get` prints YAML by default; add `--yaml` to force YAML on commands where another format is the default (e.g. `get trigger --yaml` emits the trigger YAML that round-trips through `update trigger -f`).
 - **Output format** — `--format table|text|csv|tsv|json|yaml` (plus `jsonl`/`markdown` where supported). Defaults: `table` for `list`, `text` for `get`/other verbs. `--json` / `--yaml` are shorthands. Pick the right shape:
@@ -156,10 +166,17 @@ Source: [`pkg/spec/platform.spec.yaml`](https://github.com/harness/cli/tree/main
 | ------------------------------------ | --------------------------------------------------- |
 | `harness list user`                  | List users in the account.                          |
 | `harness get user <id>`              | Get a user by identifier.                           |
+| `harness execute user:invite` | Invite users by email. |
 | `harness list user_group`            | List user groups in the account.                    |
 | `harness get user_group <id>`        | Get a user group by identifier.                     |
+| `harness create user_group` | Create a user group. |
+| `harness update user_group <id>` | Update a user group (name, description, tags, users). |
+| `harness delete user_group <id>` | Delete a user group. |
 | `harness list service_account`       | List service accounts in the account.               |
 | `harness get service_account <id>`   | Get a service account by identifier.                |
+| `harness create service_account` | Create a service account. |
+| `harness update service_account <id>` | Update a service account (name, description, tags). |
+| `harness delete service_account <id>` | Delete a service account. |
 
 ### Roles, Permissions & Resource Groups
 
@@ -167,10 +184,18 @@ Source: [`pkg/spec/platform.spec.yaml`](https://github.com/harness/cli/tree/main
 | ------------------------------------ | ------------------------------------------------------------- |
 | `harness list role`                  | List roles in scope.                                          |
 | `harness get role <id>`              | Get a role by identifier.                                     |
+| `harness create role` | Create a role. |
+| `harness update role <id>` | Update a role (name, description, permissions, scopes). |
+| `harness delete role <id>` | Delete a role. |
 | `harness list role_assignment`       | List role assignments in scope.                               |
 | `harness get role_assignment <id>`   | Get a role assignment by identifier.                          |
+| `harness create role_assignment` | Grant a role to a principal. |
+| `harness delete role_assignment <id>` | Delete a role assignment. |
 | `harness list resource_group`        | List resource groups in scope.                                |
 | `harness get resource_group <id>`    | Get a resource group by identifier.                           |
+| `harness create resource_group` | Create a resource group. |
+| `harness update resource_group <id>` | Update a resource group (name, description). |
+| `harness delete resource_group <id>` | Delete a resource group. |
 | `harness list permission`            | List all available permissions.                               |
 | `harness get permission <id>`        | Get a permission by identifier.                               |
 
@@ -206,12 +231,17 @@ Source: [`pkg/spec/platform.spec.yaml`](https://github.com/harness/cli/tree/main
 | `harness list delegate_token`        | List delegate tokens.                                                          |
 | `harness create delegate_token <id>` | Create a delegate token (token value is returned **once** at creation time).   |
 | `harness delete delegate_token <id>` | Revoke (delete) a delegate token.                                              |
+| `harness get delegate_token <id>` | Get a delegate token by name. |
+| `harness execute delegate_token:revoke` | Revoke a delegate token. |
 
 ### Entity Usage
 
 | Command                                       | One-line description                                                                                            |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `harness list entity_usage connector/<id>`    | List every place a given entity is referenced. Pass the target as `<entity_type>/<id>` (e.g. `connector/git-hub`). |
+| `harness list connector_catalogue` | List the connector types available, grouped by category. |
+| `harness list llm_model` | Discover the models of an LLM provider. |
+| `harness delete agent <id>` | Delete a custom AI agent. |
 
 ---
 
@@ -240,11 +270,13 @@ Source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main
 | `harness execute pipeline <id>`                  | Trigger a pipeline execution (`--input key=val` repeatable, `--input-set`, `--input-file`, `--branch`, `--follow`). |
 | `harness execute pipeline:dynamic <id>`          | Execute a pipeline whose YAML is validated dynamically (uses the validators endpoint before running).             |
 | `harness execute pipeline:input_set <id>`        | Execute using the inputSetList endpoint (input sets are merged server-side).                                      |
+| `harness create pipeline:import` | Register a pipeline that already exists in Git. |
 | `harness execute execution:abort <[pipeline/]id>`| Abort a running pipeline execution (`--interrupt-type AbortAll\|Abort\|Pause\|Resume\|StageRollback\|ExpireAll\|Retry`). |
 | `harness execute execution:retry <pipeline/execution-id>` | Retry a failed pipeline execution (`--retry-stages`, `--only-failed-stages`, `--input`, `--input-file`, `--follow`). |
 | `harness get execution:retry_history <[pipeline/]id>` | Show retry history and retryable stages for a pipeline execution. |
 | `harness list execution`                         | List pipeline executions in a project (`--status`, `--branch`, `--module`; optional pipeline scope).              |
 | `harness get execution <[pipeline/]id>`          | Get a pipeline execution by ID (`--no-graph` to skip the stage/step graph).                                       |
+| `harness get execution:inputs <[pipeline/]execution-id>` | Show the resolved runtime inputs a pipeline execution ran with. |
 | `harness list execution_step <[pipeline/]id>`    | List expanded execution steps (including loop/matrix iterations) for an execution.                                |
 | `harness list execution_log <[pipeline/]id>`     | List all log keys for a pipeline execution.                                                                       |
 | `harness get execution_log <key>`                | Fetch logs for a log key. Passing `<[pipeline/]execId>` returns every log stream for the execution. `--follow` streams live, `--ui` launches the interactive log viewer, `--save` writes the log to a file. |
@@ -273,6 +305,7 @@ Source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main
 | `harness update template_version <template/version>`   | Update a template version from YAML (`-f template.yaml`).                                                                         |
 | `harness delete template_version <template/version>`   | Delete a template version (interactive confirm; use `-y` to skip).                                                                |
 | `harness update template_version:set-stable <template/version>` | Mark a template version as the stable version.                                                                           |
+| `harness update template_version:set_stable <template/version>` | Mark a template version as the stable version. |
 
 ### Approvals & Freezes
 
@@ -284,7 +317,13 @@ Source: [`pkg/spec/pipeline.spec.yaml`](https://github.com/harness/cli/tree/main
 | `harness execute approval_instance:reject <id>`            | Reject a waiting Harness approval instance (`--comment`).                   |
 | `harness list freeze_window`                               | List deployment freeze windows (multi-level via `--level`).                 |
 | `harness get freeze_window <id>`                           | Get a deployment freeze window by identifier.                               |
+| `harness create freeze_window` | Create a deployment freeze window. |
+| `harness update freeze_window <id>` | Replace a deployment freeze window. |
+| `harness update freeze_window:enable <id>` | Enable a deployment freeze window (harness update freeze_window:enable <id>). |
+| `harness update freeze_window:disable <id>` | Disable a deployment freeze window (harness update freeze_window:disable <id>). |
+| `harness delete freeze_window <id>` | Delete a deployment freeze window (harness delete freeze_window <id>). |
 | `harness get global_freeze`                                | Get the global deployment freeze status.                                    |
+| `harness update global_freeze` | Enable or disable the global deployment freeze. |
 
 ---
 
@@ -313,6 +352,7 @@ The CD module covers the four primary deployment resources: **services** (what y
 | `harness create environment <id>`    | Create an environment (`--set name=<name> type=Production\|PreProduction` or `-f env.yaml`). |
 | `harness update environment <id>`    | Update an environment's name, type, description, or tags.                         |
 | `harness delete environment <id>`    | Delete an environment by identifier.                                              |
+| `harness execute environment:move_config` | Move an environment's YAML between inline and Git. |
 
 ### Infrastructure
 
@@ -323,6 +363,7 @@ The CD module covers the four primary deployment resources: **services** (what y
 | `harness create infrastructure <id>`    | Create an infrastructure definition (`--set name=<name> environmentRef=<env>` or `-f infra.yaml`). |
 | `harness update infrastructure <id>`    | Update an infrastructure definition.                                                          |
 | `harness delete infrastructure <id>`    | Delete an infrastructure definition (`--env <environment_id>` required).                      |
+| `harness execute infrastructure:move_config` | Move an infrastructure's YAML between inline and Git. |
 
 ### Service Overrides
 
@@ -361,18 +402,18 @@ harness update trigger:disable my_deploy_pipeline/on_main_push
 
 Source: [`pkg/spec/ci.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/ci.spec.yaml).
 
-CI-specific commands meant to run **inside a Harness pipeline step**. Annotations, error categorization, and `coverage:analyze` are local-only and need no Harness API call. `coverage:upload` / `coverage:wait-until` call the Harness coverage service; `push` / `pull ci_artifact` call Harness Artifact Registry and resolve auth from CI-injected env vars only (no profile fallback).
+CI commands meant to run **inside a Harness pipeline step**. `execute annotate`, `execute error:*`, and `execute coverage:analyze` run locally and need no Harness API call. `push coverage` and `execute coverage:wait_until` call the Harness coverage service. `push` / `pull pipeline_artifact` call Harness Artifact Registry and resolve auth from CI-injected variables only (no profile fallback). These commands replace the matching `hcli` commands — see [Migrating from hcli](https://github.com/harness/cli/blob/main/docs/hcli-to-harness-cli-migration.md).
 
-| Command                                      | One-line description                                                                                                                  |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `harness execute local_annotation`           | Write/merge a pipeline-step annotation into the local annotations file (`--context`, `--style`, `--summary`, `--summary-file`, `--mode`, `--priority`). |
-| `harness execute error:validate`             | Validate the syntax and structure of an `errors.yaml` rule file (`--yaml-path`).                                                      |
-| `harness execute error:evaluate`             | Evaluate `errors.yaml` rules against a failed step's logs and exit code (`--yaml-path`, `--stdout-path`, `--stderr-path`, `--exit-code`). Never fails the step itself. |
-| `harness execute coverage:analyze`           | Parse a local coverage report (Go, LCOV, JaCoCo, Clover, Cobertura, Coveralls) and print a summary (`--file`, `--exclude`, `--patch`, `--base`, `--head`). |
-| `harness execute coverage:upload`            | Upload a coverage report to Harness (`--file`, `--provider`, `--owner`, `--identifier`, `--commit`, `--branch`, `--pr`, `--tags`, …).   |
-| `harness execute coverage:wait-until`        | Wait for coverage processing and gate on thresholds (`--gt`, `--gte`, `--patch-gt`, `--patch-gte`, `--wait-timeout`, `--interval`).     |
-| `harness push ci_artifact <source>...`       | Push file(s)/directories to the current pipeline's artifact version in HAR (`--registry`, `--name`, `--version`, `--destination`).      |
-| `harness pull ci_artifact <path-in-version>` | Pull a single artifact file back out of HAR (`--registry`, `--name`, `--version`, `--destination`).                                     |
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness execute annotate` | Write or merge a pipeline-step annotation into the local annotations file (`--context`, `--style`, `--summary`, `--summary-file`, `--mode`, `--priority`). |
+| `harness execute error:validate` | Validate the syntax and structure of an `errors.yaml` rule file (`--yaml-path`). |
+| `harness execute error:evaluate` | Evaluate `errors.yaml` rules against a failed step's logs and exit code (`--yaml-path`, `--stdout-path`, `--stderr-path`, `--exit-code`, `--step-id`, `--stage-id`, `--pipeline-id`). Never fails the step itself. |
+| `harness execute coverage:analyze` | Parse a local coverage report (Go, LCOV, JaCoCo, Clover, Cobertura, Coveralls) and print a summary (`--file`, `--exclude`, `--patch`, `--base`, `--head`). |
+| `harness push coverage` | Upload a coverage report to Harness (`--file`, `--provider`, `--owner`, `--identifier`, `--commit`, `--branch`, `--build`, `--pr`, `--tags`, `--target-scope`, `--base`, `--patch`, `--exclude`). |
+| `harness execute coverage:wait_until` | Wait for coverage processing and gate on thresholds (`--gt`, `--gte`, `--patch-gt`, `--patch-gte`, `--wait-timeout`, `--interval`). |
+| `harness push pipeline_artifact <source>...` | Push file(s) or directories to the current pipeline's artifact version in Harness Artifact Registry (`--registry`, `--name`, `--version`, `--destination`). |
+| `harness pull pipeline_artifact <path-in-version>` | Pull a single artifact file back out of Harness Artifact Registry (`--registry`, `--name`, `--version`, `--destination`). |
 
 ---
 
@@ -389,6 +430,8 @@ IaCM manages Terraform/OpenTofu workspaces, tracks Ansible inventories and playb
 | `harness list workspace`         | List IaCM workspaces in a project.                            |
 | `harness get workspace <id>`     | Get an IaCM workspace by identifier.                          |
 | `harness execute workspace <id>` | Execute a remote Terraform plan. The workspace ID may be omitted if `.harness/workspace.yaml` is present (`--target`, `--replace`, `--force`). |
+| `harness execute workspace:synth <workspace-id>` | Run a remote CDK synth on an awscdk workspace. |
+| `harness execute workspace:diff <workspace-id>` | Run a remote CDK diff on an awscdk workspace. |
 
 ### Ansible — Hosts, Inventories, Playbooks
 
@@ -509,6 +552,7 @@ Most formats accept `--metadata key:value,key2:value2` to attach metadata after 
 | --------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `harness execute registry:firewall_scan`      | Audit lock-file dependencies against firewall policies for a registry.              |
 | `harness execute registry:migrate`            | Migrate artifacts from a source registry into Harness using a config file (`-f`).   |
+| `harness list file` | List files in a registry, a package or a version (cursor paged). |
 
 ---
 
@@ -527,6 +571,8 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, tags, 
 | `harness create repository <id>`     | Create a new repository (`--set identifier=<name> [default_branch=main] [description=…] [is_public=true]`).       |
 | `harness update repository <id>`     | Update a repository (`description`, `default_branch`, `is_public`).                                               |
 | `harness pull repository <id>`       | Clone a repository to the current directory or an optional destination path.                                      |
+| `harness delete repository <id>` | Delete a repository. |
+| `harness execute repository:upload <repo_id> -f <file>` | Upload an image or video for use in PR descriptions. |
 
 ### Repository settings (AICR & general)
 
@@ -587,6 +633,8 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, tags, 
 | `harness list pr_label <repo>/<pr_number>`                       | List labels assignable to a pull request (`--assignable`, `--search`).               |
 | `harness execute pr:label <repo>/<pr_number>`                    | Assign a label to a pull request (`--label <label_id>`).                             |
 | `harness execute pr:unlabel <repo>/<pr_number>`                  | Remove a label from a pull request (`--label <label_id>`).                           |
+| `harness execute pr:draft` | Convert an open pull request back to a draft. |
+| `harness get pr:diff <id>` | Print the raw unified diff of a pull request. |
 
 ### Branches, Commits & Tags
 
@@ -613,10 +661,13 @@ Built-in git hosting. Repositories are top-level. PRs, branches, commits, tags, 
 | `harness create pr_comment <repo>/<pr_number>`           | Post a comment (`-f <file>` or stdin; `--reply-to <id>` for threaded replies).             |
 | `harness update pr_comment <repo>/<pr_number>/<id>`      | Edit an existing PR comment's text (`--text`).                                             |
 | `harness delete pr_comment <repo>/<pr_number>/<id>`      | Delete a PR comment by identifier.                                                         |
+| `harness update pr_comment:status <repo_id>/<pr_number>/<root_comment_id>` | Resolve or reopen a PR comment thread. |
 | `harness list pr_check <repo>/<pr_number>`               | List status checks on a PR (includes pipeline ID, execution ID, and stage when reported).  |
 | `harness get pr_check <repo>/<pr_number>/<check_id>`     | Get one status check on a pull request.                                                    |
 | `harness get pr_check:log <repo>/<pr_number>/<check_id>` | Resolve a PR check to its backing pipeline execution and stream step logs (live when running). |
 | `harness list commit_check <repo>/<sha>`                 | List status checks on a specific commit SHA (`--search`).                                  |
+| `harness list pr_diff <repo_id>/<pr_number>` | List files changed by a pull request. |
+| `harness get pr_diff <repo_id>/<pr_number>/<path...>` | Show the diff of one changed file of a pull request. |
 
 ---
 
@@ -743,6 +794,9 @@ Typical flow: `list gitops_argo_project <agent>` → `create gitops_app_project_
 | `harness delete gitops_application <agent/app>` | Delete an application (`--propagation-policy`, `--no-cascade`, `--remove-finalizers`, `--app-namespace`). |
 | `harness execute gitops_application:sync <agent/app>` | Sync an application (`--revision`, `--prune`, `--dry-run`). |
 | `harness execute gitops_application:refresh <agent/app>` | Refresh an application (`--hard` invalidates manifest caches). |
+| `harness execute gitops_application:bulk_sync` | Sync several GitOps applications with the same settings. |
+| `harness execute gitops_application:cancel_operation <agent>/<app>` | Cancel the running sync or rollback of an application. |
+| `harness execute gitops_application:run_resource_action <agent>/<app>` | Run an action on a resource of an application. |
 
 ### Clusters
 
@@ -773,6 +827,20 @@ Typical flow: `list gitops_argo_project <agent>` → `create gitops_app_project_
 | `harness create gitops_application_set <agent>` | Create an ApplicationSet (`-f appset.yaml`; `--upsert`, `--dry-run`). |
 | `harness update gitops_application_set <agent/uuid>` | Update an ApplicationSet (`-f appset.yaml`; `--upsert`, `--dry-run`). |
 | `harness delete gitops_application_set <agent/uuid>` | Delete an ApplicationSet. |
+| `harness get gitops_tree <agent/app>` | Get the Kubernetes resource tree of an application. |
+| `harness list gitops_event <agent/app>` | List events of an application. |
+| `harness get gitops_log <agent/app>` | Get pod logs of an application. |
+| `harness list gitops_resource <agent/app>` | List managed resources of an application. |
+| `harness list gitops_action <agent/app>` | List actions available on a resource. |
+| `harness get gitops_metrics <agent>` | Get metric samples of an agent. |
+| `harness get gitops_dashboard` | Get the GitOps dashboard overview. |
+| `harness list gitops_repocred` | List GitOps repository credentials in the current scope. |
+| `harness get gitops_repocred <agent/credential_id>` | Get a GitOps repository credential. |
+| `harness update gitops_repocred <agent/credential_id>` | Update a GitOps repository credential. |
+| `harness delete gitops_repocred <agent/credential_id>` | Delete a GitOps repository credential. |
+| `harness list gitops_clusterlink` | List GitOps clusters linked to an environment. |
+| `harness create gitops_clusterlink` | Link a GitOps cluster to an environment. |
+| `harness delete gitops_clusterlink <id>` | Unlink a cluster from an environment. |
 
 ---
 
@@ -901,25 +969,477 @@ Things to know before you start:
 | `harness get experiment:alerts <id>`          | Get an experiment's alerting configuration.                                                                                           |
 | `harness update experiment:alerts <id>`       | Update alerting configuration (`--set is_enabled=true`).                                                                              |
 | `harness list experiment:results <id>`        | List metric results for an experiment (`--metric-id`).                                                                                |
+| `harness get experiment:summary <id>` | Get an experiment's sample counts and SRM state per treatment. |
 
 ### Change requests
 
 | Command                       | One-line description                                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `harness list change_request` | List change requests (`--env`, `--resource-type`, `--segment-type`, `--status REQUESTED`, `--mine`, `--submitted-by-me`). |
+| `harness get change_request <id>` | Get a change request. |
+| `harness create change_request` | Submit a change request. |
+| `harness execute change_request:approve` | Approve a change request and apply its change, including a DELETE. |
+| `harness execute change_request:reject` | Reject a change request. |
+| `harness execute change_request:withdraw` | Withdraw a change request. |
 
 ### Lookups (read-only)
 
 | Command                       | One-line description              |
 | ----------------------------- | --------------------------------- |
 | `harness list traffic_type`   | List available FME traffic types. |
+| `harness create traffic_type` | Create a traffic type. |
+| `harness delete traffic_type <id>` | Delete a traffic type by id (must not be used by flags, segments or metrics). |
 | `harness list rollout_status` | List rollout status values.       |
+
+---
+
+## Cloud Cost Management (ccm)
+
+Source: [`pkg/spec/ccm.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/ccm.spec.yaml).
+
+Cost perspectives and folders, reports, budgets and budget groups, cost categories, unit metrics, anomalies, savings recommendations (with Jira / ServiceNow tickets), commitment analysis, and AI budgets with override requests. `execute ccm_graphql` runs a raw CCM GraphQL query. Most commands accept account-scoped IDs; use `harness <verb> <noun> --help` for flags.
+
+### `perspective`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list perspective` | List cost perspectives. |
+| `harness get perspective <id>` | Get a cost perspective. |
+| `harness create perspective` | Create a cost perspective from a file. |
+| `harness update perspective <id>` | Update a cost perspective. |
+| `harness delete perspective <id>` | Delete a cost perspective. |
+| `harness execute perspective:clone` | Clone a cost perspective. |
+| `harness list perspective:in_folder folder_id` | List the perspectives in a folder. |
+| `harness update perspective:move <id>` | Move a perspective to a folder. |
+| `harness get perspective:last_period_cost <id>` | Cost of a perspective in the period before a start time. |
+| `harness list perspective:cost_history perspective_id` | Cost of a perspective per month over the last year. |
+| `harness list perspective:breakdown perspective_id` | Cost of a perspective grouped by a field. |
+| `harness list perspective:timeseries perspective_id` | Cost of a perspective over time. |
+| `harness get perspective:summary <id>` | Total cost of a perspective and its trend. |
+| `harness list perspective:grid perspective_id` | Cost of a perspective grouped by a field or label key. |
+| `harness get perspective:details <id>` | Cost, forecast and idle/unallocated/utilized split of a perspective. |
+
+### `perspective_folder`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list perspective_folder` | List perspective folders. |
+| `harness create perspective_folder` | Create a perspective folder. |
+| `harness update perspective_folder <id>` | Update a perspective folder. |
+| `harness delete perspective_folder <id>` | Delete a perspective folder. |
+
+### `ccm_account_overview`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get ccm_account_overview` | Account-wide cost, trend and recommendation count. |
+
+### `ccm_graphql`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness execute ccm_graphql` | Run a read-only GraphQL query against CCM. |
+
+### `ccm_filter_value`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_filter_value` | Distinct values to filter by. |
+
+### `perspective_report`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list perspective_report` | List scheduled perspective reports. |
+| `harness get perspective_report <id>` | Get a scheduled perspective report. |
+| `harness create perspective_report` | Create a scheduled perspective report from a file. |
+| `harness update perspective_report <id>` | Replace a scheduled perspective report from a file. |
+| `harness delete perspective_report <id>` | Delete a scheduled perspective report. |
+| `harness execute perspective_report:send` | Email a scheduled report to its recipients now. |
+
+### `ccm_budget`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_budget` | List cost budgets. |
+| `harness get ccm_budget <id>` | Get a cost budget. |
+| `harness list ccm_budget:variance budget_id` | Actual vs budgeted cost of a budget per period. |
+| `harness get ccm_budget:metrics` | Count budgets and how many are over budget. |
+| `harness list ccm_budget:by_perspective perspective_id` | List the budgets of a perspective. |
+| `harness list ccm_budget:alert budget_id` | List the alert thresholds of a budget. |
+| `harness create ccm_budget` | Create a perspective budget. |
+| `harness update ccm_budget <id>` | Update a cost budget. |
+| `harness update ccm_budget:alert <id>` | Replace the alert thresholds of a budget from a file. |
+| `harness update ccm_budget:move folder_id` | Move budgets to a folder. |
+| `harness execute ccm_budget:bulk_delete` | Delete several budgets in one asynchronous job. |
+| `harness delete ccm_budget <id>` | Delete a cost budget. |
+| `harness execute ccm_budget:clone` | Clone a cost budget. |
+
+### `ccm_cost_category`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_cost_category` | List cost categories. |
+| `harness get ccm_cost_category <id>` | Get a cost category. |
+| `harness list ccm_cost_category:linked_perspective cost_category_id` | List the perspectives that use a cost category. |
+| `harness list ccm_cost_category:linked cost_category_id` | List the cost categories whose rules use a cost category. |
+| `harness create ccm_cost_category` | Create a cost category from a file. |
+| `harness update ccm_cost_category <id>` | Update a cost category. |
+| `harness delete ccm_cost_category <id>` | Delete a cost category. |
+
+### `ccm_budget_group`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_budget_group` | List cost budget groups. |
+| `harness get ccm_budget_group <id>` | Get a cost budget group. |
+| `harness create ccm_budget_group` | Create a cost budget group from a file. |
+| `harness delete ccm_budget_group <id>` | Delete a cost budget group. |
+| `harness update ccm_budget_group <id>` | Update a cost budget group. |
+| `harness list ccm_budget_group:summary` | List budgets and budget groups together. |
+| `harness list ccm_budget_group:aggregated_amount` | Sum the budgeted amount of budgets or groups. |
+
+### `ccm_unit_metric`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_unit_metric` | List unit metrics. |
+| `harness get ccm_unit_metric <id>` | Get a unit metric with its records in a time range. |
+| `harness list ccm_unit_metric:record metric_id` | List the records of a unit metric in a time range. |
+| `harness create ccm_unit_metric` | Create a unit metric from a file. |
+| `harness update ccm_unit_metric <id>` | Update a unit metric from a file. |
+| `harness delete ccm_unit_metric <id>` | Delete a unit metric and all of its records. |
+| `harness delete ccm_unit_metric:record <id>` | Delete the records of a unit metric in a time range. |
+
+### `ccm_anomaly`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_anomaly` | List cost anomalies. |
+| `harness get ccm_anomaly <id>` | Get a cost anomaly. |
+| `harness get ccm_anomaly:summary` | Totals of all anomalies. |
+| `harness list ccm_anomaly:resource anomaly_id` | List the resources behind an anomaly. |
+| `harness list ccm_anomaly:cost_series anomaly_id` | Daily cost around an anomaly. |
+| `harness update ccm_anomaly:feedback <id>` | Mark an anomaly as true or false. |
+
+### `ccm_recommendation`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_recommendation` | List cost recommendations. |
+| `harness get ccm_recommendation:count` | Number of recommendations. |
+| `harness get ccm_recommendation:stats` | Total monthly cost and saving of recommendations. |
+| `harness list ccm_recommendation:type_stats` | Recommendations per resource type. |
+| `harness get ccm_recommendation:detail <id>` | Full detail of one recommendation. |
+| `harness list ccm_recommendation:filter` | Cost categories (or the buckets of one) for --cost-category. |
+| `harness update ccm_recommendation:state <id>` | Open, apply or ignore a recommendation. |
+| `harness update ccm_recommendation:savings <id>` | Override the estimated monthly saving. |
+| `harness execute ccm_recommendation:jira` | Create a Jira issue for a recommendation. |
+| `harness update ccm_recommendation:jira_attach <id>` | Link an existing Jira issue to a recommendation. |
+| `harness update ccm_recommendation:jira_detach <id>` | Unlink the Jira issue from a recommendation. |
+| `harness execute ccm_recommendation:servicenow` | Create a ServiceNow ticket for a recommendation. |
+| `harness update ccm_recommendation:servicenow_attach <id>` | Link an existing ServiceNow ticket to a recommendation. |
+| `harness update ccm_recommendation:servicenow_detach <id>` | Unlink the ServiceNow ticket from a recommendation. |
+| `harness get ccm_recommendation:tags <id>` | Tags of a recommendation's resource. |
+| `harness list ccm_recommendation:tag` | Tag keys (or the values of one key) found on recommendations. |
+| `harness list ccm_recommendation:jira_project <parent_id>` | Jira projects mapped for a recommendation. |
+| `harness list ccm_recommendation:jira_transition <parent_id>` | Workflow transitions of the Jira issue linked to a recommendation. |
+| `harness list ccm_recommendation:jira_issue_type` | Issue types common to Jira projects. |
+| `harness list ccm_recommendation:jira_field` | Fields common to Jira projects and issue types. |
+
+### `ccm_recommendation_ignore`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_recommendation_ignore` | Resources left out of recommendations. |
+| `harness update ccm_recommendation_ignore:add` | Leave resources out of recommendations. |
+| `harness update ccm_recommendation_ignore:remove` | Stop ignoring resources. |
+
+### `ccm_recommendation_preset`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_recommendation_preset` | Recommendation presets. |
+| `harness create ccm_recommendation_preset` | Create a preset. |
+| `harness update ccm_recommendation_preset <id>` | Update a preset. |
+| `harness delete ccm_recommendation_preset <id>` | Delete a preset. |
+
+### `ccm_recommendation_preference`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get ccm_recommendation_preference` | Show the recommendation preferences. |
+| `harness update ccm_recommendation_preference` | Update the recommendation preferences. |
+| `harness get ccm_recommendation_preference:ec2 <aws_account>/<instance_id>` | EC2 preference for one instance. |
+
+### `ccm_recommendation_cost_setting`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get ccm_recommendation_cost_setting` | Show the recommendation cost settings. |
+| `harness update ccm_recommendation_cost_setting` | Update the recommendation cost settings. |
+
+### `ccm_recommendation_account_override`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ccm_recommendation_account_override` | Cloud account overrides. |
+| `harness list ccm_recommendation_account_override:overview` | Overrides per resource type. |
+| `harness create ccm_recommendation_account_override` | Apply a preset to cloud accounts. |
+| `harness update ccm_recommendation_account_override <id>` | Replace the accounts of an override. |
+| `harness delete ccm_recommendation_account_override <id>` | Remove an override. |
+
+### `ccm_commitment`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get ccm_commitment:coverage` | Commitment coverage of compute spend. |
+| `harness get ccm_commitment:savings` | Savings from commitments. |
+| `harness get ccm_commitment:utilisation` | Utilisation of savings plans and reserved instances. |
+| `harness get ccm_commitment:analysis` | Spend breakdown by commitment type. |
+| `harness get ccm_commitment:estimated_savings` | Estimated savings at a target coverage. |
+
+### `ai_budget`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ai_budget` | List AI budgets. |
+| `harness get ai_budget <id>` | Show an AI budget. |
+| `harness get ai_budget:overview <id>` | Show usage against an AI budget. |
+| `harness list ai_budget:mine` | List the AI budgets that apply to you. |
+| `harness delete ai_budget <id>` | Delete an AI budget. |
+| `harness create ai_budget` | Create an AI budget from a file. |
+| `harness update ai_budget <id>` | Replace an AI budget from a file. |
+
+### `ai_budget_override_request`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list ai_budget_override_request` | List your own override requests. |
+| `harness list ai_budget_override_request:inbox budget_id` | List the override requests waiting on a budget. |
+| `harness get ai_budget_override_request <budget_id>/<request_id>` | Show an override request. |
+| `harness create ai_budget_override_request <budget_id>` | Ask for a higher ceiling on one of your budgets. |
+| `harness execute ai_budget_override_request:approve <budget_id>/<request_id>` | Approve an override request. |
+| `harness execute ai_budget_override_request:reject <budget_id>/<request_id>` | Reject an override request. |
+
+---
+
+## Supply Chain Security (scs)
+
+Source: [`pkg/spec/scs.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/scs.spec.yaml).
+
+Scanned artifacts and artifact sources, custody events, OSS risk, SBOMs (download, score, drift), code repositories, components with dependencies, remediation, and auto-PR configuration, plus BOM enforcement and compliance results.
+
+### `scs_artifact_source`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_artifact_source` | List artifact sources, the registries and image names that group scanned artifacts. |
+
+### `scs_artifact`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_artifact <source>` | List scanned artifacts in an artifact source. |
+| `harness get scs_artifact <source>/<artifact>` | Get the security overview of a scanned artifact. |
+
+### `scs_custody_event`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_custody_event <artifact...>` | List the chain of custody events of a scanned artifact. |
+
+### `scs_oss_risk`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get scs_oss_risk` | Get the project-wide OSS risk summary. |
+| `harness list scs_oss_risk:artifact` | List OSS risk counts per scanned artifact. |
+
+### `scs_security_overview`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get scs_security_overview` | Get the project-wide supply chain security overview. |
+
+### `scs_compliance_result`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_compliance_result <artifact...>` | List CIS/OWASP compliance check results of a scanned artifact. |
+
+### `bom_violation`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list bom_violation <enforcement_id>` | List the deny-list and allow-list violations of a BOM enforcement run. |
+
+### `bom_enforcement`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get bom_enforcement:summary <id>` | Get the violation counts of a BOM enforcement run. |
+
+### `scs_code_repo`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_code_repo` | List scanned code repositories. |
+| `harness get scs_code_repo <id>` | Get the security overview of a scanned code repository. |
+
+### `scs_component`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_component <artifact...>` | List components in a scanned artifact. |
+| `harness list scs_component:search` | Search components by name across all scanned artifacts in the project. |
+| `harness list scs_component:dependencies <artifact>/<purl...>` | List what a component depends on, direct and transitive. |
+| `harness get scs_component:risk <artifact>/<purl...>` | Get the OSS risk of a component: end-of-life, maintenance and outdated status. |
+| `harness get scs_component:remediation <artifact>/<purl...>` | Get the safe upgrade version of a component and the dependencies it changes. Repository artifacts only. |
+| `harness list scs_component:vulnerability <artifact>/<purl...>` | List the CVEs affecting a component. |
+
+### `scs_remediation_pr`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list scs_remediation_pr <artifact>` | List the remediation PRs of a repository artifact. |
+| `harness create scs_remediation_pr <artifact>/<purl...>` | Open a PR that upgrades a component of a repository artifact. |
+
+### `sbom`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness execute sbom:drift` | Compare the SBOM of an orchestration step against a base version. |
+| `harness get sbom <id>` | Get a download link for the SBOM of an orchestration. |
+| `harness execute sbom:download` | Download the SBOM of an image or repository artifact. |
+
+### `sbom_drift`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list sbom_drift:component <drift_id>` | List the components added, deleted or modified in an SBOM drift. |
+
+### `sbom_score`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get sbom_score <id>` | Get the SBOM quality score of an orchestration. |
+
+### `scs_auto_pr_config`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness get scs_auto_pr_config` | Get the account-wide auto-PR configuration. |
+| `harness update scs_auto_pr_config` | Replace the account-wide auto-PR configuration from a JSON file (start from 'harness get scs_auto_pr_config --format json'). |
+
+---
+
+## Security Testing Orchestration (sto)
+
+Source: [`pkg/spec/sto.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/sto.spec.yaml).
+
+Security issues and issue filters, exemptions (request, approve, reject, promote, bulk create), remediation diffs, and the scan steps and issues of a pipeline execution.
+
+### `issue`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list issue` | List security issues from the latest baseline scans. |
+| `harness list issue:execution <execution_id>` | List security issues of a pipeline execution. |
+
+### `issue_filter`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list issue_filter` | List the targets, scanners and pipelines available as issue filters. |
+
+### `exemption`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list exemption` | List security exemptions by status. |
+| `harness create exemption` | Request an exemption for a security issue. |
+| `harness execute exemption:approve` | Approve a pending exemption at its current scope. |
+| `harness execute exemption:promote` | Approve a pending exemption and promote it to a wider scope. |
+| `harness execute exemption:reject` | Reject a pending exemption. |
+| `harness delete exemption <id>` | Delete an exemption. |
+| `harness create exemption:bulk` | Request exemptions for up to 100 issues in one all-or-none call. |
+
+### `remediation_diff`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list remediation_diff <scan_id>/<validation_execution_id>` | Diff a remediation validation scan against the original scan. |
+
+### `execution_step`
+
+| Command | One-line description |
+| ------- | -------------------- |
+| `harness list execution_step:scan <execution_id>` | List the scan steps of a pipeline execution. |
+
+---
+
+## Test Intelligence plugin (`ti`)
+
+Plugin binary: `harness-ti` (closed source, repo `cli-plugin-hcli`). Run tests with Test Intelligence, manage flaky and quarantined tests, upload JUnit reports, set up TI agents, and mint workload-identity tokens. It is the `harness` equivalent of the Test Intelligence commands in `hcli`. Install it with `harness install plugin` (see `harness install plugin --help` for supported references); discover it with `harness get module ti`.
+
+| Command | One-line description | `hcli` command | Needs a pipeline |
+| ------- | -------------------- | -------------- | ---------------- |
+| `harness get flaky-tests` | List flaky tests. | `hcli test-management flaky get` | Yes |
+| `harness push test_report` | Upload JUnit reports. | `hcli test-reports upload` | Yes |
+| `harness get quarantined-tests` | List quarantined tests. | `hcli test-management quarantine get` | Yes |
+| `harness get test-policies` | List Test Intelligence policies. | `hcli test-management policy get` | Yes |
+| `harness update test-policies` | Replace all policies of a repository. | `hcli test-management policy set` | Yes |
+| `harness update test-marking` | Mark a test flaky or quarantined. | `hcli test-management set` | Yes |
+| `harness execute tests -- <command>` | Run tests with Test Intelligence: -- <command>. | `hcli htx -- <cmd>` | Yes |
+| `harness create test-agent` | Download TI agents. | `hcli agents download` | No |
+| `harness update test-agent` | Set up downloaded TI agents. | `hcli agents setup` | No |
+| `harness create identity-token` | Print an OIDC token. | `hcli identity token` | Yes (workload identity) |
+
+Commands that call the TI service need the endpoint and token that a Harness CI step injects (`HARNESS_TI_SERVICE_ENDPOINT`, `HARNESS_TI_SERVICE_TOKEN`); run them from a Run step. `create test-agent` and `update test-agent` only touch your machine and work anywhere. `create identity-token` needs `HARNESS_WI_HANDLE` from a CI step.
+
+### `execute tests` flags
+
+Put the test command after `--`: `harness execute tests [flags] -- <command>`.
+
+| Flag | Description |
+| ---- | ----------- |
+| `-p, --parallelism` | Parallel processes (default 1; outside a pipeline). |
+| `--stdout` | Print raw output instead of the interactive display. |
+| `--no-report` | Skip report generation. |
+| `--disable-agents` | Turn off TI agents and TI environment setup. |
+| `--setup-agents` | Download and set up TI agents first (default in a pipeline). |
+| `--language` | Language of the tests (`java`, `scala`, `kotlin`, `python`, `ruby`, `dotnet`, `javascript`). |
+| `--instr-packages` | Java packages to instrument, comma-separated (env `HARNESS_TI_INSTR_PACKAGES`). |
+| `--agent-version` | Agent version to use instead of the default, e.g. `java-26.09.v2` (env `HARNESS_TI_AGENT_VERSION`). |
+| `--ti-data-dir` | TI data directory (default `$HARNESS_TI_DATA_DIR`, then `~/.hcli/ti-agents`). |
+| `--collect-only` | Collect tests without running them (TI mode). |
+| `--report-paths` | Report file glob, repeatable (default `**/*.xml`). |
+| `--disable-report-collection` | Skip report collection. |
+| `--disable-quarantine` | Keep the exit code when only quarantined tests fail. |
+| `--disable-coverage` | Skip code coverage collection. |
+| `--services-file` | YAML file of services to health-check first (needs `CI_ENABLE_HCLI_FOR_INTEGRATION_TESTS`). |
+
+### Examples
+
+```sh
+harness execute tests -p 8 -- pytest
+harness execute tests --language java --instr-packages com.acme -- mvn test
+harness push test_report --files "target/surefire-reports/*.xml"
+harness get flaky-tests --repo https://github.com/acme/app
+harness update test-marking --class-name com.acme.FooTest --test-name testBar --quarantine true
+harness update test-policies --file policies.json
+harness create test-agent --language java
+DEPLOY_ID_TOKEN="$(harness create identity-token --name DEPLOY_ID_TOKEN)"
+```
+
+Test-management commands take `--repo` (default `$CI_REPO_LINK`, then `$DRONE_REMOTE_URL`). `--flaky` and `--quarantine` accept `true`, `false`, or `unmark`. A policies file is a JSON array of at most 10 `{{rule, action}}` entries. `--files` (not `--file`) is used on `push test_report` because core reserves `-f`.
 
 ---
 
 ## Internal & plugin modules
 
-Commands below ship in the binary but are **not** in the public module table unless your profile is on a `harness.io` account (hidden modules: `aievals`, `autonomous_work`, `vibeapps`) or you install the plugin (`migrate`, `har`). `fme` used to be listed here and is now a public module — see [Feature Management & Experimentation](#feature-management--experimentation-fme).
+Commands below ship in the binary to be installed as the plugin (`migrate`, `har`, `ti`).
 
 ### Migrate plugin
 
@@ -929,7 +1449,7 @@ Migrates repositories, pull requests, and pipelines from GitHub, GitLab, Bitbuck
 
 ### AI Evals (`aievals`, internal)
 
-Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/aievals.spec.yaml). **97 commands**, 16 nouns. Gated to `harness.io` profiles.
+Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/aievals.spec.yaml). **98 commands**, 16 nouns. Gated to `harness.io` profiles.
 
 | Resource | Commands |
 | -------- | -------- |
@@ -948,38 +1468,10 @@ Source: [`pkg/spec/aievals.spec.yaml`](https://github.com/harness/cli/tree/main/
 | `eval_annotation` | `list` (`--trace-id`), `get`, `create`, `update`, `delete` |
 | `observability_eval` | `list`, `get`, `create`, `update`, `delete`, `execute observability_eval:evaluate` |
 | `eval_git_settings` | `get`, `update` — project Git synchronization settings |
+| `eval_onboarding` | `configure eval_onboarding:skill` — install the AI Evals onboarding skill |
 | `eval_git_registration` | `execute eval_git_registration:register` — register definitions from Git |
 
 Typical flow: `create eval_dataset` → `create eval_target` → `create eval_metric_set` → `create evaluation` → `execute evaluation:run <id>` → `list eval_run <eval_id>`. Most create/update/execute commands here take a JSON body via `-f`.
-
-### Development Harness (`autonomous_work`, internal)
-
-Source: [`pkg/spec/autonomous_work.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/autonomous_work.spec.yaml). **57 commands**, 12 nouns. Gated to `harness.io` profiles.
-
-Autonomous AI-driven software work: work items progress `plan → design → implement → review → merged`. Work items are created via Slack or agent dispatch — there is no public `create work_item`.
-
-| Resource | Key commands |
-| -------- | ------------ |
-| `work_item` | `list`, `get`, `get work_item:artifact`, `get work_item:budgets`, `get work_item:phase`, `get work_item:timeline`, `list work_item:phase_artifacts`, `execute work_item:resume`, `execute work_item:approve` |
-| `work_class`, `work_trigger`, `capability`, `risk_evaluator`, `team`, `member`, `member_template`, `software_component` | Full CRUD (`list`, `get`, `create`, `update`, `delete`) |
-| `budget` | `list`, `get`, `get budget:usage`, `execute budget:grant` |
-| `content_source_connector` | `list`, `get`, `execute content_source_connector:set_default` |
-| `agent_execution` | `execute agent_execution` — launch an autonomous agent pipeline |
-
-### Vibe Apps (`vibeapps`, internal)
-
-Source: [`pkg/spec/vibeapps.spec.yaml`](https://github.com/harness/cli/tree/main/pkg/spec/vibeapps.spec.yaml). **19 commands**, 4 nouns. Gated to `harness.io` profiles.
-
-AI-generated micro-apps via the Launchpad. Two deploy paths:
-
-- **`execute vibeapp:deploy`** — from a project directory: zips the git working tree, pushes source, creates/updates the linked app (`.harness/vibeapp.yaml`), streams logs.
-- **`execute vibeapp:run`** — CI/agent path: triggers deployment from an existing app's pinned source without touching local files.
-
-| Resource | Commands |
-| -------- | -------- |
-| `vibeapp` | `list`, `get`, `create`, `update`, `delete`, `pull`, `execute vibeapp:archive`, `execute vibeapp:deploy`, `execute vibeapp:restore`, `execute vibeapp:run`, `push vibeapp_source`, `get vibeapp_source` |
-| `vibeapp_deployment` | `list`, `get`, `get vibeapp_deployment:log`, `execute vibeapp_deployment:cancel`, `execute vibeapp_deployment:decision`, `execute vibeapp_deployment:redeploy` |
-| `vibeapp_approval` | `list` |
 
 ---
 
