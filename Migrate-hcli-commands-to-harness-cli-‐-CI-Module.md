@@ -1,13 +1,15 @@
 # Harness CLI for CI: Migration plan from hcli
 
-`hcli` is the legacy command-line helper for Harness CI pipeline annotations, error categorization, code coverage, artifacts, and Test Intelligence. This migration guide explains how to migrate pipelines, templates, scripts, and build images to the** unified **`harness`** CLI**, validate the changes, and roll back if needed.
+This guide helps customers and Harness Customer Success teams migrate from the legacy `hcli` helper to the unified `harness` CLI. It covers discovery, preparation, command conversion, validation, production rollout and rollback for CI pipelines, templates, scripts and build images.
+
+**Required action:** identify every use of `hcli`, test the corresponding `harness` commands, and complete production cutover before March 15, 2027. Start with the migration plan and use the command mapping for implementation.
 
 **Harness CLI**
 
-GitHub repo: <https://github.com/harness/cli>   
+GitHub repo: <https://github.com/harness/cli>
 Documentation: <https://developer.harness.io/harness-platform/new-experience/harness-cli/cli>
 
-**Deprecation notice:** `hcli` reaches **end of support on February 26, 2027**. Before then, replace `hcli` calls in your pipelines, templates, scripts, and build images with the `harness` CLI. Existing pipelines are not switched off on that date, but `hcli` will no longer receive bug fixes or new features.
+**Deprecation notice:** `hcli` reaches **end of support on March 15, 2027**. Before then, replace `hcli` calls in your pipelines, templates, scripts, and build images with the `harness` CLI. Existing pipelines are not switched off on that date, but `hcli` will no longer receive bug fixes or new features.
 
 ## Summary
 
@@ -16,7 +18,7 @@ Documentation: <https://developer.harness.io/harness-platform/new-experience/har
 | **Deprecated tool** | `hcli` |
 | **Replacement tool** | `harness` CLI ([github.com/harness/cli](https://github.com/harness/cli)) |
 | **Deprecation announced** | December 11, 2026 |
-| **End of support** | **February 26, 2027** |
+| **End of support** | **March 15, 2027** |
 | **Who is affected** | Anyone who runs `hcli` in a Run step, step template, shell script, or custom build image |
 | **What breaks on the end-of-support date** | Nothing is switched off on that date. After it, `hcli` receives no fixes and no new features, and is not tested against new Harness CI releases. |
 | **Typical effort** | Update installation and command syntax, then review flags and behaviour changes. Most pipelines need no logic changes. |
@@ -38,9 +40,9 @@ Documentation: <https://developer.harness.io/harness-platform/new-experience/har
 | Phase | Dates | What happens |
 | --- | --- | --- |
 | 1. **Announcement** | December 11, 2026 | Deprecation announced in release notes, in docs, and to CI administrators. `hcli` and `harness` both work till cut off date. |
-| 2. **Migration window** | December 11, 2026 to February 26, 2027 | Plan the migration at the earliest. `hcli` will only receive CVE fixes for critical defects. Harness Support recommends to use new `harness` cli command. |
-| 3. **End of support** | February 26, 2027 | `hcli` is deprecated with no fixes or new features. Support requests about `hcli` receive migration guidance. |
-| 4. **Retirement** | After February 26, 2027 | Harness will stop distributing `hcli` and remove it from Harness-managed images. |
+| 2. **Migration window** | December 11, 2026 to March 15, 2027 | Plan the migration at the earliest. `hcli` will only receive CVE fixes for critical defects. Harness Support recommends to use new `harness` cli command. |
+| 3. **End of support** | March 15, 2027 | `hcli` is deprecated with no fixes or new features. Support requests about `hcli` receive migration guidance. |
+| 4. **Retirement** | After March 15, 2027 | Harness will stop distributing `hcli` and remove it from Harness-managed images. |
 
 All new capabilities are available only in the `harness` CLI.
 
@@ -71,16 +73,27 @@ You are affected if any of the following run `hcli`:
 
 ## Migration plan
 
-Plan the migration in phases, from discovery through decommissioning. Allow approximately 2 to 4 weeks, depending on the number of pipelines and build images. Complete validation and production cutover before the end-of-support date.
+**Suggested ownership:**
+
+- The customer CI or platform owner maintains the inventory and approves cutover
+- Pipeline and image owners implement and test their changes
+- Customer Success coordinates milestones and escalates blockers
+- Harness Support helps investigate migration issues.
+
+**Suggested tracking:** record each affected pipeline or template, owner, commands and dependencies, target wave, validation evidence, rollback version, and status or blocker. Include downstream consumers of shared templates and images.
+
+Plan the migration, from discovery through decommissioning, depending on the number of pipelines and build images. Complete validation and production cutover before the end-of-support date.
 
 | Phase | Activities | Exit criteria |
 | --- | --- | --- |
 | 1. **Discover** | Find uses of `hcli` in repositories, inline pipelines, templates, scripts, and images. See [Find every use of hcli](#1-find-every-use-of-hcli). | A list of pipelines, templates, and images, with the `hcli` commands each uses. |
-| 2. **Prepare** | Run `harness` version to verify the harness cli installed version. | Install method decided. Test project ready. |
-| 3. **Convert** | Replace commands using the [command mapping](#command-mapping). Update shared templates and build images first. | Changes merged on a branch. No `hcli` references remain in converted files. |
-| 4. **Validate** | Run converted pipelines in the test project. Complete the [validation checklist](#5-validate). | All checks pass. |
+| 2. **Prepare** | Choose and test an installation method, confirm the CLI is available in each execution environment, and prepare a non-production project. Check `harness --version` and required plugins. | Install method decided. Test project ready. |
+| 3. **Convert** | Replace commands using the [command mapping](#command-mapping). Update shared templates and build images first, and verify which consumers use the updated versions. | Changes merged on a branch. No `hcli` references remain in converted files. |
+| 4. **Validate** | Run converted pipelines in the test project and complete the [validation checklist](#5-validate). | All checks pass. |
 | 5. **Cut over** | Roll out to production by team or business criticality. Keep the previous commit or image tag available for [rollback](#rollback). | All production pipelines use `harness`. |
 | 6. **Decommission** | Remove `hcli` from images and scripts. Re-run the discovery search. | Search finds no `hcli` references. |
+
+`hcli` and `harness` are independent binaries and can be installed side by side. Migrate one pipeline or template at a time, and leave `hcli` in place until the last pipeline is validated.
 
 ## Command mapping
 
@@ -101,8 +114,6 @@ These are built into the `harness` binary.
 
 ### Test Intelligence commands
 
-These are provided by the `cli-plugin-hcli` plugin, which is installed separately from the core binary (see [Install harness](#2-install-harness)). The plugin keeps `hcli` behavior; only the command names change.
-
 | hcli | harness |
 | --- | --- |
 | `hcli htx -- <cmd>` | `harness execute tests -- <cmd>` |
@@ -115,6 +126,8 @@ These are provided by the `cli-plugin-hcli` plugin, which is installed separatel
 | `hcli agents download` | `harness create test-agent` |
 | `hcli agents setup` | `harness update test-agent` |
 | `hcli identity token` | `harness create identity-token --name <name>` |
+
+Test Intelligence commands are provided by the separate `cli-plugin-hcli` plugin; install it with `harness install plugin` (see `harness install plugin --help`). `hcli htx print-hashes` has no equivalent in the plugin.
 
 Run `harness <verb> <noun> --help` to see the flags for any command.
 
@@ -134,7 +147,6 @@ harness execute annotate --context build-status --style info --summary "Build ru
 hcli errors validate --yaml-path ./errors.yaml
 harness execute error:validate --yaml-path ./errors.yaml
 ```
-
 
 **Coverage: analyze locally**
 
@@ -205,6 +217,8 @@ Also check:
 
 Choose the method that matches your environment.
 
+**Check execution isolation before rollout.** An installation in one Run step might not be available in another step or container. Ensure the binary and any required plugin are present on the `PATH` in every environment that runs a migrated command. For repeatable deployments, consider a version-pinned custom image or an approved shared installation method. Verify your installation and plugin setup against the Harness CLI documentation before production use.
+
 **Install in the pipeline (quickest):**
 
 ```yaml
@@ -219,9 +233,6 @@ Choose the method that matches your environment.
         harness --version
 ```
 
-`--core` installs only the core binary, which includes every command in [Core CLI commands](#core-cli-commands). The installer verifies checksums by default.
-
-**Bake into a build image (recommended for production).** Run the installer once when you build the image instead of on every pipeline run. `install.sh` installs the latest release. To pin a version, download the archive for your platform from [GitHub Releases](https://github.com/harness/cli/releases) and follow [manual-install.md](https://github.com/harness/cli/blob/main/docs/manual-install.md). Archives are published for `linux_amd64`, `linux_arm64`, `darwin_amd64`, `darwin_arm64`, `windows_amd64`, and `windows_arm64`.
 
 **Restricted or air-gapped networks.** Mirror the release archive and checksums file internally, then install manually. On Windows, set `HARNESS_INSTALL_BASE_URL` to the mirror when you run `install.ps1`.
 
@@ -230,8 +241,6 @@ Choose the method that matches your environment.
 ```powershell
 $env:HARNESS_NONINTERACTIVE=1; $env:HARNESS_CORE_ONLY=1; irm https://raw.githubusercontent.com/harness/cli/main/install.ps1 | iex
 ```
-
-**Test Intelligence plugin.** If you use any command in [Test Intelligence commands](#test-intelligence-commands), also install the `cli-plugin-hcli` plugin with `harness install plugin`. Run `harness install plugin --help` for the supported references.
 
 ### 3. Convert the commands
 
@@ -279,6 +288,8 @@ Run each converted pipeline in a non-production project and confirm:
 - Test reports, and Test Intelligence selection and quarantine behavior, match a previous `hcli` run (if used).
 - The step exit code matches the previous run for both passing and failing cases.
 
+**Release gate:** record the test execution links and results for each affected workflow, including failing cases and shared-template consumers. The customer owner should approve each production wave only after applicable checks pass and a previous working commit or image is available. If validation fails, stop the wave, investigate and repeat the checks before proceeding.
+
 ### 6. Cut over and decommission
 
 Roll out to production in waves. After all pipelines pass, remove `hcli` from build images and scripts, and re-run the search from step 1.
@@ -291,7 +302,7 @@ Both binaries can coexist, so rollback is a revert:
 2. Confirm the previous run succeeds.
 3. Open a support case with the failing command, its output, and `harness --version`.
 
-Rollback is possible only while `hcli` is still available in your environment. Plan to finish cutover before February 26, 2027.
+Rollback is possible only while `hcli` is still available in your environment. Plan to finish cutover before March 15, 2027.
 
 ## Troubleshooting
 
@@ -306,9 +317,18 @@ Rollback is possible only while `hcli` is still available in your environment. P
 | Installer download fails | Network policy blocks GitHub. Use a mirror and the manual install. |
 | `execute annotate` shows no annotation | The feature gate is off. Set `CI_ENABLE_HARNESS_ANNOTATIONS=true` or enable it for your account. |
 
+## Deprecation and end-of-life
+
+| Date | Status of `hcli` | Meaning |
+| --- | --- | --- |
+| Before December 11, 2026 | **Supported** | Fully supported. |
+| December 11, 2026 | **Deprecated** | Deprecation announced. Still works. Critical defects are fixed. |
+| March 15, 2027 | **End of support (EOL)** | No fixes or new features. Not tested against new Harness CI releases. Support provides migration guidance only. |
+| After March 15, 2027 | **Retired** | Harness will stop distributing `hcli` and remove it from Harness-managed images. Existing copies may stop working with future Harness CI releases. |
+
 ## FAQs
 
-**Will my pipelines stop working on February 26, 2027?**  
+**Will my pipelines stop working on March 15, 2027?**  
 No change is made to existing pipelines on that date. After it, `hcli` is unsupported, and Harness will stop distributing it. Complete your migration before then.
 
 **Can I run `hcli` and `harness` side by side?**  
@@ -321,241 +341,4 @@ No. Harness CI injects credentials into the step.
 Yes. Builds are published for macOS, Linux, and Windows on `amd64` and `arm64`.
 
 **Where do I find the flags for a command?**  
-Run `harness <verb> <noun> --help`. To list all nouns and verbs, run `harness list noun --matrix`.
-
-
-## Installation and authentication changes
-
-### Installation
-
-| Area | hcli | harness |
-| --- | --- | --- |
-| Distribution | A single `hcli` binary, typically bundled in a build image or downloaded in a step | The `harness` binary, installed with `install.sh`, `install.ps1`, Homebrew (macOS), or a release archive |
-| Test Intelligence | Included in `hcli` | Provided by the separate `cli-plugin-hcli` plugin, installed with `harness install plugin` |
-| Versioning | Per your image or download | `harness --version`. `install.sh` installs the latest release. Pin a version with a release archive. |
-| Integrity | Per your process | Checksums are verified by default (`--no-verify` skips them) |
-| Offline installs | Per your process | Manual install from a release archive or an internal mirror |
-
-See [Install harness](#2-install-harness) for the commands.
-
-### Authentication
-
-| Area | hcli | harness |
-| --- | --- | --- |
-| Inside a pipeline step | Environment variables supplied by Harness CI | Harness CI injects credentials per command. No `harness auth login`, profile, or API key is needed. |
-| Outside a pipeline (workstation) | Per-command flags and variables, for example `--api-key` and `HARNESS_TI_SERVICE_ENDPOINT` for `test-management` | `harness auth login` creates a profile. `HARNESS_API_KEY` is also supported. See [auth.md](https://github.com/harness/cli/blob/main/docs/auth.md). |
-| Selecting a mode | not applicable | `--profile <name>`, or `--profile pipeline` to force pipeline mode. `harness auth status` shows the active mode. |
-
-Credentials injected into a step by command:
-
-| Command | Credentials |
-| --- | --- |
-| `execute annotate`, `execute error:*`, `execute coverage:analyze` | None. These run locally. |
-| `push coverage`, `execute coverage:wait_until` | `HARNESS_COVERAGE_SERVICE_TOKEN` and `HARNESS_COVERAGE_SERVICE_ENDPOINT`. Outside a pipeline, these use the active CLI profile. |
-| `push pipeline_artifact`, `pull pipeline_artifact` | `HARNESS_HAR_TOKEN` and `HARNESS_HAR_URL`. Pipeline steps only. There is no profile fallback. |
-
-## Migrated pipeline examples
-
-The examples show the relevant steps of a CI stage. Identifiers and registry names are placeholders.
-
-### Coverage upload and quality gate
-
-Before:
-
-```yaml
-- step:
-    type: Run
-    name: Test with coverage
-    identifier: test
-    spec:
-      shell: Sh
-      command: |-
-        go test ./... -coverprofile=coverage.out
-        hcli cov upload --file coverage.out --base-branch origin/main
-- step:
-    type: Run
-    name: Coverage gate
-    identifier: coverage_gate
-    spec:
-      shell: Sh
-      command: hcli cov wait-until --gte 80 --patch-gte 70
-```
-
-After:
-
-```yaml
-- step:
-    type: Run
-    name: Install harness CLI
-    identifier: install_harness_cli
-    spec:
-      shell: Sh
-      command: |-
-        curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh | sh -s -- --core --non-interactive --install-dir /usr/local/bin
-- step:
-    type: Run
-    name: Test with coverage
-    identifier: test
-    spec:
-      shell: Sh
-      command: |-
-        go test ./... -coverprofile=coverage.out
-        harness push coverage --file coverage.out --base origin/main
-- step:
-    type: Run
-    name: Coverage gate
-    identifier: coverage_gate
-    spec:
-      shell: Sh
-      command: harness execute coverage:wait_until --gte 80 --patch-gte 70 --wait-timeout 10m
-```
-
-### Annotation and error rules
-
-Before:
-
-```yaml
-- step:
-    type: Run
-    name: Validate rules and annotate
-    identifier: annotate
-    spec:
-      shell: Sh
-      envVariables:
-        CI_ENABLE_HARNESS_ANNOTATIONS: "true"
-      command: |-
-        hcli errors validate --yaml-path ./errors.yaml
-        hcli annotate --context build-status --style success --summary "Build completed"
-```
-
-After:
-
-```yaml
-- step:
-    type: Run
-    name: Validate rules and annotate
-    identifier: annotate
-    spec:
-      shell: Sh
-      envVariables:
-        CI_ENABLE_HARNESS_ANNOTATIONS: "true"
-      command: |-
-        harness execute error:validate --yaml-path ./errors.yaml
-        harness execute annotate --context build-status --style success --summary "Build completed"
-```
-
-### Artifacts
-
-Before:
-
-```yaml
-- step:
-    type: Run
-    name: Publish build output
-    identifier: publish
-    spec:
-      shell: Sh
-      command: hcli artifact upload ./build/app.zip
-```
-
-After:
-
-```yaml
-- step:
-    type: Run
-    name: Publish build output
-    identifier: publish
-    spec:
-      shell: Sh
-      command: harness push pipeline_artifact ./build/app.zip
-```
-
-To retrieve it in a later step of the same pipeline, run `harness pull pipeline_artifact app.zip --destination ./downloads/`.
-
-### Test Intelligence
-
-Before:
-
-```yaml
-- step:
-    type: Run
-    name: Run tests
-    identifier: run_tests
-    spec:
-      shell: Sh
-      command: hcli htx -p 4 -- mvn test
-```
-
-After (the `cli-plugin-hcli` plugin must be installed):
-
-```yaml
-- step:
-    type: Run
-    name: Run tests
-    identifier: run_tests
-    spec:
-      shell: Sh
-      command: harness execute tests -p 4 -- mvn test
-```
-
-### Custom build image
-
-Before:
-
-```dockerfile
-COPY hcli /usr/local/bin/hcli
-```
-
-After:
-
-```dockerfile
-RUN curl -fsSL https://raw.githubusercontent.com/harness/cli/main/install.sh \
-    | sh -s -- --core --non-interactive --install-dir /usr/local/bin
-```
-
-### Unsupported or unmapped commands
-
-| hcli | Status | What to do |
-| --- | --- | --- |
-| `hcli extract` | No `harness` equivalent in the command inventory. | Contact Harness Support if you depend on it. |
-| `hcli htx print-hashes` | Not part of the `cli-plugin-hcli` plugin. | Contact Harness Support if you depend on it. |
-| `hcli test-management quarantine set` and `flaky set` | Not mapped individually. `hcli test-management set` maps to `harness update test-marking`. | Use `harness update test-marking`. Check its flags with `--help`. |
-| `hcli --log-level`, `--verbose`, `HCLI_VERBOSE` | Removed. | Use `--debug`. |
-
-If you rely on an `hcli` capability that is not listed in the [mapping](#command-mapping), contact Harness Support before you cut over.
-
-## Compatibility, deprecation, and end-of-life
-
-### Compatibility
-
-| Area | Details |
-| --- | --- |
-| Side-by-side use | `hcli` and `harness` are independent binaries and can be installed together. |
-| Operating systems and architectures | `harness`: macOS, Linux, and Windows on `amd64` and `arm64`. |
-| CI environment variables | Annotation variables (`CI_ENABLE_HARNESS_ANNOTATIONS`, `PIPE_HARNESS_ANNOTATIONS`, `HARNESS_ANNOTATIONS_FILE`) keep the same names. |
-| Annotations file | Same default, `annotations.json`, or the path in `HARNESS_ANNOTATIONS_FILE`. |
-| Core vs plugin | The core binary includes all [Core CLI commands](#core-cli-commands). Test Intelligence commands need the `cli-plugin-hcli` plugin. |
-
-### Deprecation and end-of-life dates
-
-| Date | Status of `hcli` | Meaning |
-| --- | --- | --- |
-| Before December 11, 2026 | **Supported** | Fully supported. |
-| December 11, 2026 | **Deprecated** | Deprecation announced. Still works. Critical defects are fixed. |
-| **February 26, 2027** | **End of support (EOL)** | No fixes or new features. Not tested against new Harness CI releases. Support provides migration guidance only. |
-| After February 26, 2027 | **Retired** (date to be announced) | Harness may stop distributing `hcli` and remove it from Harness-managed images. Existing copies may stop working with future Harness CI releases. |
-
-## Links
-
-**Installation**
-
-- [Install the Harness CLI](https://github.com/harness/cli#-install): installer scripts, flags, and Homebrew
-- [Manual installation](https://github.com/harness/cli/blob/main/docs/manual-install.md): release archives, pinned versions, and restricted networks
-- [GitHub Releases](https://github.com/harness/cli/releases): downloads and checksums
-- [Authentication](https://github.com/harness/cli/blob/main/docs/auth.md): profiles, environment variables, and pipeline mode
-
-**Command reference**
-
-- [Harness CLI command reference](Command-Reference): all commands
-- [CI commands reference](https://github.com/harness/cli/blob/main/docs/ci.md): annotations, error categorization, coverage, and artifacts
-- [Output and formatting](https://github.com/harness/cli/blob/main/docs/format.md): `--format`, `--columns`, and paging
+Run `harness <verb> <noun> --help`. To list all nouns and verbs, run `harness list noun --matrix`. See the [Command Reference](Command-Reference).
